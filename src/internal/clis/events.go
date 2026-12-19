@@ -29,7 +29,7 @@ func checkRawEvents(e *rawEvents) error {
 	if e == nil {
 		return nil
 	}
-	if e.Installer == nil && e.Path == nil && e.Moments == nil && e.Payload == nil && e.Reply == nil && e.Note == nil {
+	if e.Installer == nil && e.Path == nil && e.DisableEnv == nil && e.Moments == nil && e.Payload == nil && e.Reply == nil && e.Note == nil {
 		return errors.New("events must set at least one key")
 	}
 	if e.Installer != nil {
@@ -42,6 +42,9 @@ func checkRawEvents(e *rawEvents) error {
 	}
 	if e.Path != nil && !validSkillDir(*e.Path) {
 		return fmt.Errorf("events.path %q must be ~, a ~/ or / path, or ${NAME:-default} with a ~/-, /- or ~-default", *e.Path)
+	}
+	if e.DisableEnv != nil && *e.DisableEnv != "" && !envNameRE.MatchString(*e.DisableEnv) {
+		return fmt.Errorf("events.disable_env %q must be a bare environment variable name", *e.DisableEnv)
 	}
 	if e.Moments != nil {
 		if err := checkMoments(e.Moments); err != nil {
@@ -148,6 +151,9 @@ func checkEvents(e *Events) error {
 	if e.Path == "" {
 		return errors.New("events.path is required")
 	}
+	if e.DisableEnv != "" && !envNameRE.MatchString(e.DisableEnv) {
+		return fmt.Errorf("events.disable_env %q must be a bare environment variable name", e.DisableEnv)
+	}
 	if err := checkMoments(e.Moments); err != nil {
 		return err
 	}
@@ -170,6 +176,9 @@ func overlayEvents(d *Definition, e *rawEvents) {
 	}
 	if e.Path != nil {
 		d.Events.Path = *e.Path
+	}
+	if e.DisableEnv != nil {
+		d.Events.DisableEnv = *e.DisableEnv
 	}
 	if e.Reply != nil {
 		d.Events.Reply = *e.Reply

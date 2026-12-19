@@ -67,6 +67,9 @@ func jsTables(def *clis.Definition, argv []string) string {
 		chatField = def.Events.Payload.ChatField
 	}
 	fmt.Fprintf(&b, "const CHAT_FIELD = %s;\n\n", jsonQuote(chatField))
+	if def.Events.DisableEnv != "" {
+		fmt.Fprintf(&b, "const DISABLE_ENV = %s;\n\n", jsonQuote(def.Events.DisableEnv))
+	}
 
 	// native event -> list of { moment, matcher }.
 	b.WriteString("const EVENTS = {\n")
@@ -115,6 +118,30 @@ const jsReport = `async function report(moment, id) {
 }
 
 `
+
+const jsReportGuarded = `async function report(moment, id) {
+  try {
+    if (DISABLE_ENV && process.env[DISABLE_ENV]) return;
+    const args = ARGV[moment];
+    if (!args || args.length === 0) return;
+    const { spawn } = await import("node:child_process");
+    const child = spawn(args[0], args.slice(1), { stdio: ["pipe", "ignore", "ignore"] });
+    child.on("error", () => {});
+    child.stdin.on("error", () => {});
+    child.stdin.end(JSON.stringify({ [CHAT_FIELD]: id }));
+  } catch {
+    // never fail the agent
+  }
+}
+
+`
+
+func jsReportFor(disableEnv string) string {
+	if disableEnv != "" {
+		return jsReportGuarded
+	}
+	return jsReport
+}
 
 // jsFileOwned reports whether body is a file gig wrote for tool.
 func jsFileOwned(body, tool string) bool {

@@ -88,6 +88,7 @@ verified: "1.6.1"
 events:
   installer: { reader: named-json }
   path: "~/.gemini/config/hooks.json"
+  disable_env: GIG_HOOKS_DISABLED
   moments:
     session_start: [{ event: SessionStart }]
     turn_start:    [{ event: PreInvocation }]

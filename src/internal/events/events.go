@@ -27,15 +27,16 @@ const (
 
 // ListRow is one row of `gig events ls`.
 type ListRow struct {
-	CLI       string   `json:"cli"`
-	Installed bool     `json:"installed"`
-	Installer *string  `json:"installer"`
-	Path      string   `json:"path"`
-	Found     bool     `json:"found"`
-	Moments   []string `json:"moments"`
-	Tools     []string `json:"tools"`
-	Note      string   `json:"note"`
-	Detail    string   `json:"detail,omitempty"`
+	CLI        string   `json:"cli"`
+	Installed  bool     `json:"installed"`
+	Installer  *string  `json:"installer"`
+	Path       string   `json:"path"`
+	DisableEnv string   `json:"disable_env,omitempty"`
+	Found      bool     `json:"found"`
+	Moments    []string `json:"moments"`
+	Tools      []string `json:"tools"`
+	Note       string   `json:"note"`
+	Detail     string   `json:"detail,omitempty"`
 }
 
 // CLIAction is one CLI's result in install or rm.
@@ -286,6 +287,7 @@ func ListRows(all []*clis.Definition, list []*clis.Definition, installed func(*c
 		row := ListRow{CLI: def.Name, Installed: installed(def)}
 		if def.Events != nil {
 			row.Moments = def.SortedMoments()
+			row.DisableEnv = def.Events.DisableEnv
 			row.Note = def.Events.Note
 			if def.Events.Installer != nil {
 				reader := def.Events.Installer.Reader

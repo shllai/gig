@@ -50,12 +50,13 @@ type raw struct {
 // set (or clear) a parent's value — an explicitly empty path wins, and is then
 // a validation error rather than a silent inherit.
 type rawEvents struct {
-	Installer *EventInstaller        `yaml:"installer"`
-	Path      *string                `yaml:"path"`
-	Moments   map[string][]EventHook `yaml:"moments"`
-	Payload   *rawEventPayload       `yaml:"payload"`
-	Reply     *string                `yaml:"reply"`
-	Note      *string                `yaml:"note"`
+	Installer  *EventInstaller        `yaml:"installer"`
+	Path       *string                `yaml:"path"`
+	DisableEnv *string                `yaml:"disable_env"`
+	Moments    map[string][]EventHook `yaml:"moments"`
+	Payload    *rawEventPayload       `yaml:"payload"`
+	Reply      *string                `yaml:"reply"`
+	Note       *string                `yaml:"note"`
 }
 
 // rawEventPayload keeps every payload field apart so `extends` can merge per

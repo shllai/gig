@@ -51,14 +51,18 @@ verified: "2.10.1"
 events:
   installer: { reader: toml-block }
   path: "${KIMI_CODE_HOME:-~/.kimi-code}/config.toml"
+  disable_env: GIG_HOOKS_DISABLED
   moments:
-    session_start: [{ event: SessionStart }]
-    turn_start:    [{ event: TurnStarted }]
-    tool_start:    [{ event: PreToolUse }]
-    tool_end:      [{ event: PostToolUse }]
-    waiting:       [{ event: PermissionRequest }]
-    idle:          [{ event: Interrupt }, { event: Stop }, { event: StopFailure }]
-    session_end:   [{ event: SessionEnd }]
+    session_start:  [{ event: SessionStart }]
+    turn_start:     [{ event: TurnStarted }]
+    tool_start:     [{ event: PreToolUse }]
+    tool_end:       [{ event: PostToolUse }]
+    waiting:        [{ event: PermissionRequest }]
+    idle:           [{ event: Interrupt }, { event: Stop }, { event: StopFailure }]
+    session_end:    [{ event: SessionEnd }]
+    compact:        [{ event: PreCompact }, { event: PostCompact }]
+    subagent_start: [{ event: SubagentStart }]
+    subagent_end:   [{ event: SubagentStop }]
   payload: { chat_field: session_id }
   note: "Kimi reads hooks at session start: start a new session to pick them up."
 auth:

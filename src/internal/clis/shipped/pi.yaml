@@ -70,6 +70,7 @@ verified: "1.10.0"
 events:
   installer: { reader: pi-extension }
   path: "${PI_CODING_AGENT_DIR:-~/.pi/agent}/extensions"
+  disable_env: GIG_HOOKS_DISABLED
   moments:
     session_start: [{ event: session_start }]
     turn_start:    [{ event: agent_start }]
@@ -78,6 +79,7 @@ events:
     waiting:       [{ event: ui_prompt_start }]
     idle:          [{ event: agent_settled }]
     session_end:   [{ event: session_shutdown }]
+    compact:       [{ event: session_before_compact }, { event: session_compact }]
   payload: { chat_field: session_id }
   note: "pi loads extensions at startup: run /reload or restart running sessions to pick it up."
 auth:

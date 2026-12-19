@@ -54,14 +54,18 @@ verified: "1.0.129"
 events:
   installer: { reader: hook-file }
   path: "${COPILOT_HOME:-~/.copilot}/hooks"
+  disable_env: GIG_HOOKS_DISABLED
   moments:
-    session_start: [{ event: sessionStart }]
-    turn_start:    [{ event: userPromptSubmitted }]
-    tool_start:    [{ event: preToolUse }]
-    tool_end:      [{ event: postToolUse }]
-    waiting:       [{ event: permissionRequest }, { event: notification, matcher: "permission_prompt|elicitation_dialog" }]
-    idle:          [{ event: notification, matcher: agent_idle }, { event: agentStop }]
-    session_end:   [{ event: sessionEnd }]
+    session_start:  [{ event: sessionStart }]
+    turn_start:     [{ event: userPromptSubmitted }]
+    tool_start:     [{ event: preToolUse }]
+    tool_end:       [{ event: postToolUse }]
+    waiting:        [{ event: permissionRequest }, { event: notification, matcher: "permission_prompt|elicitation_dialog" }]
+    idle:           [{ event: notification, matcher: agent_idle }, { event: agentStop }]
+    session_end:    [{ event: sessionEnd }]
+    compact:        [{ event: PreCompact }]
+    subagent_start: [{ event: SubagentStart }]
+    subagent_end:   [{ event: SubagentStop }]
   payload: { chat_field: sessionId }
   note: "Copilot CLI loads hooks at start: restart running sessions to pick them up."
 auth:
