@@ -343,9 +343,9 @@ func TestQuota_AlignsColumns(t *testing.T) {
 			Note:      "no local non-secret quota source",
 		},
 	})
-	want := "CLI      AVAILABLE   WINDOWS                                RESET                  NOTE\n" +
+	want := "CLI      AVAILABLE   WINDOWS                                   RESET                  NOTE\n" +
 		"codex    yes         primary 12.5% (7d), secondary 4.0% (5h)   2026-12-19T17:00:00Z   plan: pro\n" +
-		"claude   no          -                                      -                      no local non-secret quota source\n"
+		"claude   no          -                                         -                      no local non-secret quota source\n"
 	if got != want {
 		t.Errorf("Quota =\n%q\nwant\n%q", got, want)
 	}
