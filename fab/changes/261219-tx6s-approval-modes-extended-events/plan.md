@@ -243,12 +243,12 @@ Every documentation surface required by plan Rules 6–7 and Constitution § PR 
 ### Phase 3: Extended `events` Moments & `events.disable_env`
 
 - [x] T005 Write failing tests for `compact`, `subagent_start`, `subagent_end` moments, `events.disable_env` validation/`extends`/surfacing in `events ls --json`, and runtime suppression under `GIG_HOOKS_DISABLED=1` for both shell-command wrappers and JS-file installers (`pi`, `opencode`) in `src/internal/clis/events_test.go`, `src/internal/events/command_test.go`, and `src/cmd/gig/events_extended_test.go` (plus updating counts in `src/cmd/gig/events_test.go` and `src/cmd/gig/events_pi_test.go`), and commit (`test:`) <!-- R5, R6 -->
-- [x] T006 Implement `MomentCompact`, `MomentSubagentStart`, `MomentSubagentEnd`, `Events.DisableEnv` validation/overlay, `ListRow.DisableEnv`, shell wrapper and JS-file `DISABLE_ENV` runtime checks, and populate verified extended moments + `disable_env: GIG_HOOKS_DISABLED` across all 7 shipped YAMLs in `src/internal/clis/definition.go`, `src/internal/clis/raw.go`, `src/internal/clis/events.go`, `src/internal/events/command.go`, `src/internal/events/events.go`, `src/internal/events/install_jsfile.go`, `src/cmd/gig/events.go`, and `src/internal/clis/shipped/*.yaml` <!-- R5, R6 -->
+- [x] T006 Implement `MomentCompact`, `MomentSubagentStart`, `MomentSubagentEnd`, `Events.DisableEnv` validation/overlay, `ListRow.DisableEnv`, shell wrapper and JS-file `DISABLE_ENV` runtime checks, and populate verified extended moments + `disable_env: GIG_HOOKS_DISABLED` across all 7 shipped YAMLs in `src/internal/clis/definition.go`, `src/internal/clis/raw.go`, `src/internal/clis/events.go`, `src/internal/events/command.go`, `src/internal/events/events.go`, `src/internal/events/install_jsfile.go`, `src/cmd/gig/events.go`, and `src/internal/clis/shipped/*.yaml` <!-- R5, R6 --> <!-- rework: eliminate jsReportGuarded duplication in install_jsfile.go by building the guarded body from the single jsReport template -->
 
 ### Phase 4: Codex `config.toml` Auto-Enable (`events.config_flag`)
 
-- [x] T007 Write failing tests for `events.config_flag` schema validation and atomic TOML enable/revert/idempotency/multi-tool handoff/pre-existing `true`/explicit `false`/dry-run/`..` refusal/malformed TOML refusal in `src/internal/clis/events_test.go`, `src/internal/events/config_flag_test.go`, and `src/cmd/gig/events_codex_test.go`, and commit (`test:`) <!-- R7, R8 -->
-- [x] T008 Implement `EventConfigFlag` schema/validation/overlay in `src/internal/clis/`, atomic line-preserving TOML editor in `src/internal/events/config_flag.go`, extended `events.d` record fields (`codex_config_enabled`, `codex_config_prev`) in `src/internal/events/record.go`, install/rm integration with multi-tool handoff in `src/internal/events/events.go`, and `config_flag` + updated `note` in `src/internal/clis/shipped/codex.yaml` <!-- R7, R8 -->
+- [x] T007 Write failing tests for `events.config_flag` schema validation and atomic TOML enable/revert/idempotency/multi-tool handoff/pre-existing `true`/explicit `false`/dry-run/`..` refusal/malformed TOML refusal in `src/internal/clis/events_test.go`, `src/internal/events/config_flag_test.go`, and `src/cmd/gig/events_codex_test.go`, and commit (`test:`) <!-- R7, R8 --> <!-- rework: add failing tests for revert removing empty [features] before another section, CRLF config.toml without \r\r\n, and [[features]] array-table non-collision -->
+- [x] T008 Implement `EventConfigFlag` schema/validation/overlay in `src/internal/clis/`, atomic line-preserving TOML editor in `src/internal/events/config_flag.go`, extended `events.d` record fields (`codex_config_enabled`, `codex_config_prev`) in `src/internal/events/record.go`, install/rm integration with multi-tool handoff in `src/internal/events/events.go`, and `config_flag` + updated `note` in `src/internal/clis/shipped/codex.yaml` <!-- R7, R8 --> <!-- rework: fix scanConfigFlag sectionEnd before next table header, fix CRLF double-\r in ensureConfigFlag, distinguish [[features]] array tables from [features], and share expandEventPath helper with EventPath -->
 
 ### Phase 5: Docs, Skill Sync, Demo & Full Verification
 
@@ -266,49 +266,54 @@ Every documentation surface required by plan Rules 6–7 and Constitution § PR 
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `approval:` schema (`default`, `modes`), strict decode, validation, replace-whole `extends`, `gig clis show` / `--json --full` surfacing, and derived `can.approval` (refusing conflicting explicit `can.approval`) are implemented and tested
-- [ ] A-002 R2: `{approval}` placeholder is validated as standalone-only and splices 0..N args in `clis.Substitute` without dropping preceding flags when empty
-- [ ] A-003 R3: All 7 shipped CLIs (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `kimi`) declare verified `approval:` modes with `default: bypass` and byte-identical default `start`/`run` argv
-- [ ] A-004 R4: `--approval <bypass|ask|plan>` works on `gig who`, `gig start`, and `gig run` with `result.approval` in `who --json`, aligned `approval` row in human `render.Who`, shorthand/`valueFlags` support, and shell completion
-- [ ] A-005 R5: `compact`, `subagent_start`, and `subagent_end` are added to `clis.Moments`, mapped per verified CLI across all 7 shipped YAMLs, and handled by `gig events ls|install|status|rm`
-- [ ] A-006 R6: `events.disable_env` is validated, surfaced in `events ls --json` and `clis show`, set to `GIG_HOOKS_DISABLED` across all 7 shipped CLIs, and suppresses hook execution at runtime in both shell wrappers and JS-file installers
-- [ ] A-007 R7: `events.config_flag` is declaratively supported on `clis.Events` and configured on `codex.yaml` (`${CODEX_HOME:-~/.codex}/config.toml`, `features`, `codex_hooks`) with updated `events.note`
-- [ ] A-008 R8: `gig events install` atomically enables `features.codex_hooks = true` preserving all existing TOML sections/comments/keys, records `codex_config_enabled: true` only when flipped by gig, handles multi-tool handoff, and `gig events rm` reverts cleanly when the last tool is removed without touching pre-existing user `true`
-- [ ] A-009 R9: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md` + `src/cmd/gig/skill.md` (`just sync-skill`), and `docs/demos/approval-and-events.demo` are updated and committed
+- [x] A-001 R1: `approval:` schema (`default`, `modes`), strict decode, validation, replace-whole `extends`, `gig clis show` / `--json --full` surfacing, and derived `can.approval` (refusing conflicting explicit `can.approval`) are implemented and tested
+- [x] A-002 R2: `{approval}` placeholder is validated as standalone-only and splices 0..N args in `clis.Substitute` without dropping preceding flags when empty
+- [x] A-003 R3: All 7 shipped CLIs (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `kimi`) declare verified `approval:` modes with `default: bypass` and byte-identical default `start`/`run` argv
+- [x] A-004 R4: `--approval <bypass|ask|plan>` works on `gig who`, `gig start`, and `gig run` with `result.approval` in `who --json`, aligned `approval` row in human `render.Who`, shorthand/`valueFlags` support, and shell completion
+- [x] A-005 R5: `compact`, `subagent_start`, and `subagent_end` are added to `clis.Moments`, mapped per verified CLI across all 7 shipped YAMLs, and handled by `gig events ls|install|status|rm`
+- [x] A-006 R6: `events.disable_env` is validated, surfaced in `events ls --json` and `clis show`, set to `GIG_HOOKS_DISABLED` across all 7 shipped CLIs, and suppresses hook execution at runtime in both shell wrappers and JS-file installers
+- [x] A-007 R7: `events.config_flag` is declaratively supported on `clis.Events` and configured on `codex.yaml` (`${CODEX_HOME:-~/.codex}/config.toml`, `features`, `codex_hooks`) with updated `events.note`
+- [x] A-008 R8: `gig events install` atomically enables `features.codex_hooks = true` preserving all existing TOML sections/comments/keys, records `codex_config_enabled: true` only when flipped by gig, handles multi-tool handoff, and `gig events rm` reverts cleanly when the last tool is removed without touching pre-existing user `true`
+- [x] A-009 R9: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md` + `src/cmd/gig/skill.md` (`just sync-skill`), and `docs/demos/approval-and-events.demo` are updated and committed
 
 ### Behavioral Correctness
 
-- [ ] A-010 R3: Default `who`/`start`/`run` argv without `--approval` is byte-identical to pre-G2 output for all 7 shipped CLIs
-- [ ] A-011 R6: Installed shell hooks with `disable_env` still match `MarkedTool`, exit `0`, discard stdout/stderr, and print `reply` if configured
-- [ ] A-012 R8: Idempotent re-install preserves `codex_config_enabled: true` in `events.d/<tool>.yaml`, and `--dry-run` modifies neither `config.toml` nor `events.d`
+- [x] A-010 R3: Default `who`/`start`/`run` argv without `--approval` is byte-identical to pre-G2 output for all 7 shipped CLIs
+- [x] A-011 R6: Installed shell hooks with `disable_env` still match `MarkedTool`, exit `0`, discard stdout/stderr, and print `reply` if configured
+- [x] A-012 R8: Idempotent re-install preserves `codex_config_enabled: true` in `events.d/<tool>.yaml`, and `--dry-run` modifies neither `config.toml` nor `events.d`
 
 ### Scenario Coverage
 
-- [ ] A-013 R4: Binary tests exercise `--approval ask` dropping bypass flags, `--approval plan` emitting plan flags (on `claude`, `agy`, `copilot`, `kimi`), `--approval plan` exiting `1` naming supported modes (on `codex`, `opencode`, `pi`), `--approval ask` exiting `1` on `pi`, unknown mode exiting `2`, and `--all --approval ask` exiting `2`
-- [ ] A-014 R6: Tests execute installed shell hook command and generated JS (`pi` and `opencode`) hooks with `GIG_HOOKS_DISABLED=1` (suppressed) and unset (executed)
-- [ ] A-015 R8: Tests cover Codex `config.toml` absent file, existing file without `[features]`, existing `[features]` without `codex_hooks`, explicit `codex_hooks = false` (flipped and restored to `false`), pre-existing `codex_hooks = true` (left untouched on `rm`), and two-tool install + staggered `rm` handoff
+- [x] A-013 R4: Binary tests exercise `--approval ask` dropping bypass flags, `--approval plan` emitting plan flags (on `claude`, `agy`, `copilot`, `kimi`), `--approval plan` exiting `1` naming supported modes (on `codex`, `opencode`, `pi`), `--approval ask` exiting `1` on `pi`, unknown mode exiting `2`, and `--all --approval ask` exiting `2`
+- [x] A-014 R6: Tests execute installed shell hook command and generated JS (`pi` and `opencode`) hooks with `GIG_HOOKS_DISABLED=1` (suppressed) and unset (executed)
+- [x] A-015 R8: Tests cover Codex `config.toml` absent file, existing file without `[features]`, existing `[features]` without `codex_hooks`, explicit `codex_hooks = false` (flipped and restored to `false`), pre-existing `codex_hooks = true` (left untouched on `rm`), and two-tool install + staggered `rm` handoff
 
 ### Edge Cases & Error Handling
 
-- [ ] A-016 R1: Invalid `approval` definitions (unknown mode, empty modes, missing default when `bypass` absent, placeholder inside mode argv, conflicting `can.approval`, embedded `{approval}`) fail open with clear warnings
-- [ ] A-017 R8: `config_flag.path` with `..` (direct or via symlink) or malformed TOML in `config.toml` is refused cleanly without modifying the file; surrounding `config.toml` contents are never printed in diagnostics or dry-run output
+- [x] A-016 R1: Invalid `approval` definitions (unknown mode, empty modes, missing default when `bypass` absent, placeholder inside mode argv, conflicting `can.approval`, embedded `{approval}`) fail open with clear warnings
+- [x] A-017 R8: `config_flag.path` with `..` (direct or via symlink) or malformed TOML in `config.toml` is refused cleanly without modifying the file; surrounding `config.toml` contents are never printed in diagnostics or dry-run output
 
 ### Code Quality
 
-- [ ] A-018 Pattern consistency: New code follows naming, validation, error-handling, and command-vs-internal separation patterns (Constitution VIII) of surrounding code
-- [ ] A-019 No unnecessary duplication: Existing utilities (`validSkillDir`, `ExpandSkillDir`, `withConfig`, `resolveConfig`, `tomlContexts`, `parseTOMLTableHeaderParts`, `parseTOMLKeyParts`, `completeCLIOptions`) are reused where applicable
-- [ ] A-020 Readability and function size: Functions remain focused and maintainable without god functions (>50 lines without clear reason) or unextracted magic strings
-- [ ] A-021 TDD commit history (Constitution IX): Failing test commits (`test:`) precede implementation commits, and `just test` passes including the binary link test forbidding `net/http` and `crypto/tls`
+- [x] A-018 Pattern consistency: New code follows naming, validation, error-handling, and command-vs-internal separation patterns (Constitution VIII) of surrounding code
+- [x] A-019 No unnecessary duplication: Existing utilities (`validSkillDir`, `ExpandSkillDir`, `withConfig`, `resolveConfig`, `tomlContexts`, `parseTOMLTableHeaderParts`, `parseTOMLKeyParts`, `completeCLIOptions`) are reused where applicable
+- [x] A-020 Readability and function size: Functions remain focused and maintainable without god functions (>50 lines without clear reason) or unextracted magic strings
+- [x] A-021 TDD commit history (Constitution IX): Failing test commits (`test:`) precede implementation commits, and `just test` passes including the binary link test forbidding `net/http` and `crypto/tls`
 
 ### Security
 
-- [ ] A-022 R8: `config.toml` edits never log, print, or include surrounding file content in error messages or dry-run output (Constitution VII), and tests use only temporary `HOME` and fake CLIs on temporary `PATH`
+- [x] A-022 R8: `config.toml` edits never log, print, or include surrounding file content in error messages or dry-run output (Constitution VII), and tests use only temporary `HOME` and fake CLIs on temporary `PATH`
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+- `src/internal/events/record.go:WriteRecord` — All production callers migrated to `WriteFullRecord`; now a 1-line wrapper called only by `src/internal/events/config_flag_test.go:189`
+- `src/internal/events/command.go:BuildCommand` — All production callers migrated to `BuildCommandWithEnv`; now a 1-line wrapper called only by unit tests
 
 ## Assumptions
 
