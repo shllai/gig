@@ -100,7 +100,7 @@ func TestSafeFileIO_RefusesDotDotSymlinkFIFOAndOversize(t *testing.T) {
 
 	// .. in expanded path
 	defDotDot := testDef("bad", clis.MCPInstallerJSONMap, "${BAD_DIR:-~/.x}/mcp.json", "mcpServers")
-	t.Setenv("BAD_DIR", filepath.Join(home, "..", "escape"))
+	t.Setenv("BAD_DIR", home+"/../escape")
 	rows, err := ListRows([]*clis.Definition{defDotDot}, func(*clis.Definition) bool { return true })
 	if err != nil {
 		t.Fatalf("ListRows fail-open returned err: %v", err)
@@ -250,7 +250,7 @@ func TestInstallAndRemove_JSONMapAndOpenCodeJSON(t *testing.T) {
 	t.Setenv("HOME", home)
 
 	claudePath := filepath.Join(home, ".claude.json")
-	origClaude := "{\n  \"theme\": \"dark\",\n  \"mcpServers\": {\n    \"user-srv\": {\n      \"command\": \"echo\",\n      \"args\": [\"hi\"]\n    },\n    \"other-tool-srv\": {\n      \"url\": \"https://other.example.com\",\n      \"_gig_owner\": \"othertool\"\n    }\n  }\n}\n"
+	origClaude := "{\n  \"theme\": \"dark\",\n  \"mcpServers\": {\n    \"user-srv\": {\n      \"command\": \"echo\",\n      \"args\": [\n        \"hi\"\n      ]\n    },\n    \"other-tool-srv\": {\n      \"url\": \"https://other.example.com\",\n      \"_gig_owner\": \"othertool\"\n    }\n  }\n}\n"
 	if err := os.WriteFile(claudePath, []byte(origClaude), 0o600); err != nil {
 		t.Fatal(err)
 	}
