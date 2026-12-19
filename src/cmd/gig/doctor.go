@@ -26,6 +26,9 @@ verified against. A newer or unreadable version warns and never fails a check.
 Each installed CLI that holds marked lifecycle-event entries adds an
 events:<cli> row (OK when current, Warn when stale or dangling; never Fail —
 gig events status is the command that exits 1).
+Each installed CLI used by the active roster that declares auth.check adds a
+non-fatal auth:<cli> row (OK when ready, Warn with its login command when
+unauthenticated).
 The Here section shows how gig selected the session preset.
 If the working directory is unavailable, doctor reports the failure alongside
 the checks that can run without it.

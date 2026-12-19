@@ -39,6 +39,7 @@ chat:
 // Each reader's own grammar refuses a floor-passing but wrong-shaped id.
 func TestChatPath_PerReaderMalformedIDs(t *testing.T) {
 	home := t.TempDir()
+	writeUserGemini(t, home)
 	for _, tc := range []struct{ cli, id string }{
 		{"claude", "5d80479e-8f25-46cd-a0d4-e51435508a"}, // too short
 		{"codex", "not-a-uuid"},
@@ -59,6 +60,7 @@ func TestChatPath_PerReaderMalformedIDs(t *testing.T) {
 // readers too (kimi's wire.jsonl and agy's transcript.jsonl).
 func TestChatPath_FIFORefusedPerReader(t *testing.T) {
 	home := t.TempDir()
+	writeUserGemini(t, home)
 	kimiWire := filepath.Join(home, ".kimi-code", "sessions", "wd_1", kimiID, "agents", "main", "wire.jsonl")
 	mkdir(t, filepath.Dir(kimiWire))
 	if err := syscall.Mkfifo(kimiWire, 0o600); err != nil {
@@ -236,11 +238,12 @@ func TestChatPath_GrammarBeforeCapability(t *testing.T) {
 	if r := runEnv(t, chatOpts(t, t.TempDir()), "chat", "path", "copilot:short"); r.exit != 2 {
 		t.Errorf("chat path copilot:short: exit %d, want 2 (invalid id, not 'cannot locate')", r.exit)
 	}
-	if r := runEnv(t, opts{}, "who", "--resume", "gemini:short", "--json"); r.exit != 2 {
+	home := t.TempDir()
+	writeUserGemini(t, home)
+	if r := runEnv(t, opts{home: home}, "who", "--resume", "gemini:short", "--json"); r.exit != 2 {
 		t.Errorf("who --resume gemini:short: exit %d, want 2 (invalid id, not 'cannot resume')", r.exit)
 	}
 	// A well-formed id on a CLI without a locator still names the capability.
-	home := t.TempDir()
 	writeCLI(t, home, "nolocate", "start: [nolocate]\nchat: {id: '[a-z0-9-]+', resume: ['--r', '{id}']}\n")
 	r := runEnv(t, chatOpts(t, home), "chat", "path", "nolocate:abc")
 	if r.exit != 1 || !strings.Contains(r.stderr, "cannot locate nolocate chats") {

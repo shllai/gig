@@ -33,12 +33,21 @@ config to use them. `gig` takes that question out of both.
 Built so far:
 
 - **A table of agent CLIs:** how to start each one, interactively or headless,
-  how it takes a model and an effort level, the process it runs as, where it
-  loads skills from, what its screen shows and the version those facts were
-  checked against, and where its chats live and how to resume or fork one.
-  Eight ship in the binary (`agy`, `claude`, `codex`,
-  `copilot`, `gemini`, `kimi`, `opencode`, `pi`); files in `~/.config/gig/clis/` add
+  how it takes a model and an effort level, its display metadata (`meta`),
+  canonical config home (`home`), instruction and custom command paths
+  (`instructions`, `commands`), non-secret auth readiness and login command
+  (`auth`), the process it runs as, where it loads skills from, what its screen
+  shows and the version those facts were checked against, and where its chats
+  live and how to resume or fork one.
+  Seven ship in the binary (`agy`, `claude`, `codex`,
+  `copilot`, `kimi`, `opencode`, `pi`); files in `~/.config/gig/clis/` add
   more or replace a shipped one.
+- **Auth readiness:** `gig auth status [cli] [--json]` checks whether known CLIs
+  are signed in or ready (`ready`, `unauthenticated`, `not_installed`,
+  `unknown`) using non-secret `env`, `os.Stat` file, and exit-code-only `argv`
+  probes without ever reading credentials or echoing output (Constitution VII),
+  and never runs on the resolve path (`who`, `start`, `run`). `gig doctor` also
+  emits non-fatal `auth:<cli>` rows for installed active-roster CLIs.
 - **Chats:** `gig chat path <cli>:<id>` prints where one conversation lives and
   `gig chat ls` lists recent ones newest first, with the directory each started
   in and whether a live process still holds it. `gig chat stats <cli>:<id>`
@@ -171,6 +180,7 @@ echo "fix the typo" | gig run fast    # headless: prompt on stdin, the agent's o
 gig clis                     # every agent CLI definition with an INSTALLED column
 gig clis --json --full       # every fact about every CLI in one read
 gig clis show codex          # one definition, flattened through extends
+gig auth status              # non-secret auth readiness and login commands
 gig skills dirs              # where each installed CLI loads skills from
 gig chat path claude:6f1c…   # where that conversation is stored
 gig chat ls --cwd .          # conversations started here, newest first

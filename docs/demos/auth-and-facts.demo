@@ -1,0 +1,6 @@
+# Retire gemini, static CLI facts, and non-secret auth readiness on a throwaway rig.
+gig clis
+gig clis show claude
+gig auth status
+gig auth status --json
+gig doctor

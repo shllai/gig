@@ -332,13 +332,40 @@ func TestExportChat_AllSevenNonGeminiCLIs(t *testing.T) {
 	})
 }
 
+func loadUserGeminiCLI(t *testing.T) *clis.Definition {
+	t.Helper()
+	root := t.TempDir()
+	dir := filepath.Join(root, "clis")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := `description: "Gemini CLI"
+start: [gemini, --yolo]
+chat:
+  id: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  locate: { reader: gemini }
+`
+	if err := os.WriteFile(filepath.Join(dir, "gemini.yaml"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	set, err := clis.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def, err := set.Lookup("gemini")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return def
+}
+
 func TestExportChat_GeminiUnsupportedAndFlags(t *testing.T) {
 	home := t.TempDir()
 	state := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_STATE_HOME", state)
 
-	if _, err := ExportChat(ExportOptions{Def: loadShippedCLI(t, "gemini"), ID: "ca00a809-c515-436e-8e9b-6dcff500d131"}); err == nil || !strings.Contains(err.Error(), "gemini") {
+	if _, err := ExportChat(ExportOptions{Def: loadUserGeminiCLI(t), ID: "ca00a809-c515-436e-8e9b-6dcff500d131"}); err == nil || !strings.Contains(err.Error(), "gemini") {
 		t.Errorf("expected gemini unsupported error, got %v", err)
 	}
 

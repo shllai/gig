@@ -12,7 +12,7 @@ func TestShippedDefinitionsAllCarryValidEvents(t *testing.T) {
 	}
 	want := map[string]string{
 		"claude": InstallerNestedJSON, "codex": InstallerNestedJSON,
-		"gemini": InstallerNestedJSON, "agy": InstallerNamedJSON,
+		"agy":     InstallerNamedJSON,
 		"copilot": InstallerHookFile, "kimi": InstallerTOMLBlock,
 		"opencode": InstallerOpenCodePlugin, "pi": InstallerPiExtension,
 	}

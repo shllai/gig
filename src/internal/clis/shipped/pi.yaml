@@ -11,6 +11,19 @@
 # and id in its header line; --session resumes and --fork branches a session.
 # pi keeps no per-process session file, so there is no chat.live.
 description: "pi coding agent; uses its default model unless a preset names one"
+meta:
+  display_name: "pi"
+  homepage: "https://github.com/earendil-works/pi"
+  icon: "pi"
+home:
+  env: PI_CODING_AGENT_DIR
+  default: "~/.pi/agent"
+instructions:
+  user: ["${PI_CODING_AGENT_DIR:-~/.pi/agent}/AGENTS.md", "${PI_CODING_AGENT_DIR:-~/.pi/agent}/CLAUDE.md"]
+  project: [AGENTS.override.md, AGENTS.md, CLAUDE.md]
+commands:
+  dirs: ["${PI_CODING_AGENT_DIR:-~/.pi/agent}/prompts"]
+  project: [.pi/prompts]
 start: [pi, --model, "{model}", --thinking, "{effort}"]
 run: [pi, -p, --model, "{model}", --thinking, "{effort}"]
 prompt: stdin
@@ -44,7 +57,7 @@ chat:
   resume: ["--session", "{id}"]
   fork: ["--fork", "{id}"]
 start_prompt: argument
-verified: "1.9.0"
+verified: "1.10.0"
 # Events: pi has no hooks file; its lifecycle surface is the extension API
 # (docs/extensions.md). gig writes one extension file, gig-<tool>.js, into the
 # auto-discovered extensions directory. agent_end is not a final-idle signal,
@@ -63,3 +76,8 @@ events:
     session_end:   [{ event: session_shutdown }]
   payload: { chat_field: session_id }
   note: "pi loads extensions at startup: run /reload or restart running sessions to pick it up."
+auth:
+  check:
+    files: ["${PI_CODING_AGENT_DIR:-~/.pi/agent}/auth.json"]
+    env: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "OPENROUTER_API_KEY"]
+  login: ["pi", "auth", "login"]

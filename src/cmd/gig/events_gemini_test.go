@@ -13,6 +13,7 @@ func geminiSettings(home string) string {
 
 func TestEventsGemini_Install(t *testing.T) {
 	f, o := eventsRig(t, "gemini")
+	writeUserGemini(t, f.home)
 	if r := runEnv(t, o, installArgs("--cli", "gemini")...); r.exit != 0 {
 		t.Fatal(r.stderr)
 	}
@@ -30,6 +31,7 @@ func TestEventsGemini_Install(t *testing.T) {
 
 func TestEventsGemini_DryRunAndCoexistence(t *testing.T) {
 	f, o := eventsRig(t, "gemini")
+	writeUserGemini(t, f.home)
 	original := `{"secret": "SECRET-XYZ", "hooks": {}}` + "\n"
 	path := writeFile(t, geminiSettings(f.home), original)
 	r := runEnv(t, o, installArgs("--cli", "gemini", "--dry-run")...)
@@ -83,6 +85,9 @@ func TestEvents_StatusMatrix(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.cli, func(t *testing.T) {
 			f, o := eventsRig(t, c.cli)
+			if c.cli == "gemini" {
+				writeUserGemini(t, f.home)
+			}
 			hook := filepath.Join(f.bin, "hk")
 			if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 				t.Fatal(err)

@@ -1,6 +1,18 @@
 # Flags from fab 2.31.1 defaults.yaml (clis.codex), re-checked against codex-cli 0.174.0.
 # Chats: codex 0.174.0 --help (resume/fork subcommands); sessions/<Y>/<M>/<D>/rollout-*-<uuid>.jsonl.
 description: "OpenAI Codex CLI"
+meta:
+  display_name: "OpenAI Codex CLI"
+  homepage: "https://github.com/openai/codex"
+  icon: "codex"
+home:
+  env: CODEX_HOME
+  default: "~/.codex"
+instructions:
+  user: ["${CODEX_HOME:-~/.codex}/AGENTS.md", "${CODEX_HOME:-~/.codex}/AGENTS.override.md"]
+  project: [AGENTS.md, AGENTS.override.md]
+commands:
+  dirs: ["${CODEX_HOME:-~/.codex}/prompts"]
 start: [codex, --dangerously-bypass-approvals-and-sandbox, -m, "{model}", -c, "model_reasoning_effort={effort}"]
 run: [codex, exec, --dangerously-bypass-approvals-and-sandbox, -m, "{model}", -c, "model_reasoning_effort={effort}"]
 prompt: stdin
@@ -36,7 +48,7 @@ chat:
   resume: ["resume", "{id}"]
   fork: ["fork", "{id}"]
 start_prompt: argument
-verified: "0.174.0"
+verified: "0.179.0"
 # Events: Codex CLI 0.174.0 hooks.json (same nested shape as Claude; hooks.json
 # only, never config.toml). Subagent events are deliberately not mapped. New
 # hooks stay inactive until reviewed under /hooks.
@@ -53,3 +65,9 @@ events:
     session_end:   [{ event: SessionEnd }]
   payload: { chat_field: session_id, mid_turn_sources: [compact] }
   note: "Codex skips new hooks until they are trusted: run codex, open /hooks and trust them."
+auth:
+  check:
+    files: ["${CODEX_HOME:-~/.codex}/auth.json"]
+    env: ["OPENAI_API_KEY"]
+    argv: ["codex", "login", "status"]
+  login: ["codex", "login"]

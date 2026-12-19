@@ -396,6 +396,7 @@ env: { API_KEY: "$SRC_SECRET" }
 
 func TestSwitch_StepAZeroWriteValidationErrors(t *testing.T) {
 	f, state := setupSwitchFake(t, "claude", "codex", "kimi")
+	writeUserGemini(t, f.home)
 	repo := filepath.Join(t.TempDir(), "repo")
 	mkdir(t, repo)
 	setupRichClaudeChat(t, f.home, claudeID, repo, "ok")

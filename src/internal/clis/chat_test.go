@@ -97,7 +97,6 @@ func TestShippedChatExportImportCapabilities(t *testing.T) {
 		"opencode": {true, false, ChatReaderOpencode, ""},
 		"kimi":     {true, false, ChatReaderKimi, ""},
 		"agy":      {true, false, ChatReaderAgy, ""},
-		"gemini":   {false, false, "", ""},
 	}
 	for name, w := range want {
 		d, err := s.Lookup(name)

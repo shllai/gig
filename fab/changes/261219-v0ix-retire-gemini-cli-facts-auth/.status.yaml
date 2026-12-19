@@ -1,0 +1,58 @@
+id: v0ix
+name: 261219-v0ix-retire-gemini-cli-facts-auth
+created: 2026-12-19T10:45:24Z
+created_by: sahil-noon
+change_type: feat
+issues: []
+progress:
+    intake: done
+    apply: done
+    review: done
+    hydrate: done
+    ship: done
+    review-pr: pending
+plan:
+    generated: true
+    task_count: 14
+    acceptance_count: 24
+    acceptance_completed: 24
+confidence:
+    certain: 7
+    confident: 0
+    tentative: 0
+    unresolved: 0
+    score: 5.0
+    fuzzy: true
+    dimensions:
+        signal: 90.0
+        reversibility: 88.6
+        competence: 92.9
+        disambiguation: 87.9
+stage_metrics:
+    intake: {started_at: "2026-12-19T10:45:24Z", driver: fab-new, iterations: 1, completed_at: "2026-12-19T11:11:52Z", first_started_at: "2026-12-19T10:45:24Z", active_s: 123}
+    apply: {started_at: "2026-12-19T12:01:30Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-19T12:05:19Z", first_started_at: "2026-12-19T11:11:52Z", active_s: 2646}
+    review: {started_at: "2026-12-19T12:05:19Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-19T12:08:38Z", first_started_at: "2026-12-19T11:52:09Z", active_s: 760}
+    hydrate: {started_at: "2026-12-19T12:08:38Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T12:14:20Z", first_started_at: "2026-12-19T12:08:38Z", active_s: 342}
+    ship: {started_at: "2026-12-19T12:14:20Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T12:16:26Z", first_started_at: "2026-12-19T12:14:20Z", active_s: 126}
+prs:
+    - https://github.com/shllai/gig/pull/71
+change_type_source: explicit
+base_branch: main
+true_impact:
+    added: 2789
+    deleted: 285
+    net: 2504
+    excluding:
+        added: 1999
+        deleted: 205
+        net: 1794
+    tests:
+        added: 1260
+        deleted: 96
+        net: 1164
+    computed_at: "2026-12-19T12:16:26Z"
+    computed_at_stage: ship
+summary: Retire shipped gemini CLI, add meta/home/instructions/commands/auth facts, gig auth status, and doctor auth:<cli> rows
+# base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
+# true_impact: lazily created on first stage-finish that computes it (no placeholder here).
+last_updated: 2026-12-19T12:16:26Z

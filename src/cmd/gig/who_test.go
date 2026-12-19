@@ -106,7 +106,7 @@ func errorEnvelope(t *testing.T, r result) (code, message string) {
 
 // The three CLIs that joined the roster ship no role model, so an empty model
 // and effort drop with their flags, just as kimi's do.
-func TestWho_ThreeNewCLIs(t *testing.T) {
+func TestWho_TwoNewCLIs(t *testing.T) {
 	cases := []struct {
 		cli           string
 		start, run    []string
@@ -114,12 +114,6 @@ func TestWho_ThreeNewCLIs(t *testing.T) {
 		modeledRun    []string
 		model, effort string
 	}{
-		{
-			cli:   "gemini",
-			start: []string{"gemini", "--yolo"}, run: []string{"gemini", "--yolo"},
-			modeledStart: []string{"gemini", "--yolo", "-m", "gem"},
-			modeledRun:   []string{"gemini", "--yolo", "-m", "gem"}, model: "gem",
-		},
 		{
 			cli:   "copilot",
 			start: []string{"copilot", "--yolo"}, run: []string{"copilot", "--yolo", "-s"},
@@ -385,7 +379,7 @@ func TestWho_UnknownCLI(t *testing.T) {
 	if r.exit != 1 || r.stdout != "" {
 		t.Fatalf("exit %d, stdout %q", r.exit, r.stdout)
 	}
-	if !strings.Contains(r.stderr, `gig: unknown CLI "nope" (known: agy, claude, codex, copilot, gemini, kimi, opencode, pi)`) {
+	if !strings.Contains(r.stderr, `gig: unknown CLI "nope" (known: agy, claude, codex, copilot, kimi, opencode, pi)`) {
 		t.Errorf("stderr = %q", r.stderr)
 	}
 

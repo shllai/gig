@@ -447,15 +447,15 @@ func TestEventsLs(t *testing.T) {
 		if row["cli"] == "claude" && row["installer"] != "nested-json" {
 			t.Errorf("claude row = %v", row)
 		}
-		if row["cli"] == "gemini" {
+		if row["cli"] == "kimi" {
 			t.Error("ls must list only installed CLIs")
 		}
 	}
 	// A named uninstalled CLI is still listed.
-	r = runEnv(t, o, "events", "ls", "gemini", "--json")
+	r = runEnv(t, o, "events", "ls", "kimi", "--json")
 	one := eventsRows(t, r)
-	if len(one) != 1 || one[0]["cli"] != "gemini" {
-		t.Errorf("named gemini row = %v", one)
+	if len(one) != 1 || one[0]["cli"] != "kimi" {
+		t.Errorf("named kimi row = %v", one)
 	}
 	_ = f
 }

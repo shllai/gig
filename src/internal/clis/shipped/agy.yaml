@@ -10,6 +10,18 @@
 # none and max, but no listed model takes them. Without --effort agy uses the
 # family's default (medium for gemini-4-carbon).
 description: "agy (Gemini)"
+meta:
+  display_name: "Antigravity CLI"
+  homepage: "https://antigravity.google"
+  icon: "agy"
+home:
+  default: "~/.gemini/config"
+instructions:
+  user: ["~/.gemini/GEMINI.md"]
+  project: [GEMINI.md, AGENTS.md, CLAUDE.md]
+commands:
+  dirs: ["~/.gemini/config/workflows", "~/.gemini/config/global_workflows"]
+  project: [.agents/workflows]
 start: [agy, --dangerously-skip-permissions, --model, "{model}", --effort, "{effort}"]
 run: [agy, --dangerously-skip-permissions, --print-timeout, 120m, --model, "{model}", --effort, "{effort}"]
 prompt: "flag:-p"
@@ -51,7 +63,7 @@ start_prompt: "flag:--prompt-interactive"
 # JSON form, so the built-in agy reader folds the effort variants into family
 # rows, and runs under its own 10 s timeout.
 discover: { reader: agy }
-verified: "1.5.28"
+verified: "1.6.1"
 # Events: agy 1.5.28 hooks.json — a named-hooks document; gig owns the key
 # gig-<tool>. The binary's hook proto has six event types: SessionStart,
 # PreInvocation, PostInvocation, PreToolUse, PostToolUse and Stop; there is no
@@ -78,3 +90,8 @@ events:
     idle:          [{ event: Stop }]
   payload: { chat_field: conversationId, idle_field: fullyIdle }
   note: "agy reads hooks at session start. It has no permission or session-end event, so agy never reports waiting or session_end."
+auth:
+  check:
+    env: ["GOOGLE_APPLICATION_CREDENTIALS", "GEMINI_API_KEY"]
+    argv: ["agy", "login", "--status"]
+  login: ["agy", "login"]

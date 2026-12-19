@@ -4,6 +4,16 @@
 # --yolo enables all permissions, -s prints only the agent response, -p runs
 # non-interactively and --reasoning-effort lists none..max. comm observed: copilot.
 description: "GitHub Copilot CLI; uses its default model unless a preset names one"
+meta:
+  display_name: "GitHub Copilot CLI"
+  homepage: "https://docs.github.com/en/copilot/how-tos/use-copilot-agents/use-copilot-cli"
+  icon: "copilot"
+home:
+  env: COPILOT_HOME
+  default: "~/.copilot"
+instructions:
+  user: ["${COPILOT_HOME:-~/.copilot}/copilot-instructions.md"]
+  project: [.github/copilot-instructions.md, AGENTS.md, CLAUDE.md, .claude/CLAUDE.md, GEMINI.md]
 start: [copilot, --yolo, --model, "{model}", --reasoning-effort, "{effort}"]
 run: [copilot, --yolo, -s, --model, "{model}", --reasoning-effort, "{effort}"]
 prompt: "flag:-p"
@@ -30,7 +40,7 @@ chat:
   import: { reader: copilot }
   resume: ["--resume={id}"]
 start_prompt: "flag:--interactive"
-verified: "1.0.121"
+verified: "1.0.129"
 # Events: Copilot CLI 1.0.121 loads any *.json under $COPILOT_HOME/hooks/; gig
 # owns the file gig-<tool>.json (flat entries). camelCase event names select the
 # camelCase payload (sessionId). A failing preToolUse hook denies the call, so
@@ -48,3 +58,8 @@ events:
     session_end:   [{ event: sessionEnd }]
   payload: { chat_field: sessionId }
   note: "Copilot CLI loads hooks at start: restart running sessions to pick them up."
+auth:
+  check:
+    files: ["${COPILOT_HOME:-~/.copilot}/config.json"]
+    env: ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]
+  login: ["copilot", "login"]

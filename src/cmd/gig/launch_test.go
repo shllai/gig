@@ -18,6 +18,8 @@ import (
 const fakeScript = `#!/bin/sh
 # A version probe must be predictable for doctor: report an old version.
 if [ "$1" = "--version" ]; then printf '%s 0.0.1 (fake)\n' "${0##*/}"; exit 0; fi
+# An auth readiness probe is a read-only check for doctor/auth status, not an agent launch.
+if [ "$1" = "auth" ] && [ "$2" = "status" ]; then exit 0; fi
 rec="$GIG_FAKE_REC"
 : > "$rec/argv"
 for a in "$@"; do printf '%s\0' "$a" >> "$rec/argv"; done

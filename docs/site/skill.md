@@ -12,9 +12,10 @@ People and tools such as `fab` and `hexokit` use the same commands. Generate she
 - `gig start [role]` starts the agent; `--resume`/`--fork <cli>:<id>` reopen or branch a chat. `gig run [role] [prompt]`
   takes a prompt argument or stdin. Both take lookup flags and `[-- args…]`; `gig <role>` is `gig start <role>`, and `gig <alias>` starts the alias's role. Commands win. `gig switch <source>` moves a live `<cli>:<id>`, export ID, dir or `.tar.gz` across CLIs/presets/`--cwd` (`--mode auto|native|canonical|prompt`, `--summary F|-`, `--redact`, `--prepare [--json]` without exec/telemetry).
 - `gig clis` lists CLI definitions; `--json --full` returns every fact about each CLI. `INSTALLED` checks the
-  session executable; `gig clis show <name>` prints the flattened definition. `gig skills dirs [cli] [--json]` says where skills load.
+  session executable; `gig clis show <name>` prints the flattened definition. `gig auth status [cli] [--json]` reports
+  non-secret auth readiness (`ready`, `unauthenticated`, `not_installed`, `unknown`) and login commands without reading credentials or echoing output. `gig skills dirs [cli] [--json]` says where skills load.
 - `gig doctor [--json]` checks the local setup, runs each installed CLI's version command (never an agent session)
-  against its `verified`, and shows how gig picked the session preset. Exit 1 if any check fails, 0 otherwise.
+  against its `verified`, reports `events:<cli>` and non-fatal `auth:<cli>` rows for installed active-roster CLIs, and shows how gig picked the session preset. Exit 1 if any check fails, 0 otherwise.
 - `gig preset ls|show|use|put|set|unset|mv|rm|cp` manages presets. `use <name>` and `use --clear` set the
   default; `put <name> [--check]` replaces one from JSON on stdin; `set`/`unset` edit a field; all take `--json`.
 - `gig role ls|add <name> --by <tool> [--about T]|rm <name> --by <tool>` — list or edit tool roles. `gig alias ls|add <alias> <role>|rm <alias>` — shorthand aliases (quick→fast; research, think→session). `gig hook ls|add <name> -- <argv…>|rm <name>` — context hooks. All take `--json`.
@@ -108,7 +109,7 @@ Exit 0 if any CLI answered (always with `--cached` for known CLIs), else 1. `who
 - `gig models --json` puts an array of `{cli, discovery, from: discovered|cache|
   stale-cache|definition, fetched_at?, models: [{id, label, efforts, default,
   source: tool|alias|definition, context_window?}]}` in `result`. Preset, role, hook and models envelopes omit `sources`.
-- `warnings` is an array and typically also goes to stderr as `warning: …`. Doctor reports warnings in its checks. `events ls` rows are `{cli, installed, installer, path, found, moments, tools, note, detail?}`; `status` rows `{cli, tool, path, present, current, runnable, detail}`; `install`/`rm` give `{by, argv?, dry_run, record, record_error?, clis: [{cli, action, entries?, error?}]}`.
+- `warnings` is an array and typically also goes to stderr as `warning: …`. Doctor reports warnings in its checks (including non-fatal `auth:<cli>` rows). `auth status` returns `[{cli, installed, status, method?, login?}]`. `events ls` rows are `{cli, installed, installer, path, found, moments, tools, note, detail?}`; `status` rows `{cli, tool, path, present, current, runnable, detail}`; `install`/`rm` give `{by, argv?, dry_run, record, record_error?, clis: [{cli, action, entries?, error?}]}`.
 - Without `--json`, commands print aligned text. A write prints one line.
 
 ## Errors and exit codes
@@ -141,8 +142,8 @@ An `env` reference error names the variable.
 ## Gotchas
 
 - `~/.config/gig/clis/<name>.yaml` adds a CLI or replaces a shipped one (`agy`,
-  `claude`, `codex`, `copilot`, `gemini`, `kimi`, `opencode`, `pi`); `start`/`run` take `{model}`, `{effort}`, `{dir}`,
-  `{role}` (an empty one drops its argument and the bare flag before it); a definition also carries `chat` and `start_prompt`.
+  `claude`, `codex`, `copilot`, `kimi`, `opencode`, `pi`); `start`/`run` take `{model}`, `{effort}`, `{dir}`,
+  `{role}` (an empty one drops its argument and the bare flag before it); definitions also carry `meta`, `home`, `instructions`, `commands`, `auth`, `chat` and `start_prompt`.
 - The config root is always `$HOME/.config/gig/` (`$XDG_CONFIG_HOME` ignored; no
   preference read from env; only the model cache and chat exports honor `$XDG_STATE_HOME`). Don't
   read its files: use `gig preset`, `gig who`.

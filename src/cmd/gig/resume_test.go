@@ -43,6 +43,8 @@ func TestWho_ResumeDropsAPresetsModelWhenItNamesAnotherCLI(t *testing.T) {
 }
 
 func TestWho_ForkAndResumeCapabilityErrors(t *testing.T) {
+	home := t.TempDir()
+	writeUserGemini(t, home)
 	cases := []struct {
 		name string
 		args []string
@@ -53,7 +55,7 @@ func TestWho_ForkAndResumeCapabilityErrors(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			r := runEnv(t, opts{}, append([]string{"who"}, append(tc.args, "--json")...)...)
+			r := runEnv(t, opts{home: home}, append([]string{"who"}, append(tc.args, "--json")...)...)
 			if r.exit != 1 || !strings.Contains(r.stderr, tc.want) {
 				t.Errorf("exit %d, stderr %q; want exit 1 naming %s", r.exit, r.stderr, tc.want)
 			}

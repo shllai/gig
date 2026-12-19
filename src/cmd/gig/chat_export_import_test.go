@@ -243,16 +243,20 @@ func TestChatExportImport_ExitCodesAndCompletions(t *testing.T) {
 	}
 
 	// Operational errors (exit 1).
+	gemHome := t.TempDir()
+	writeUserGemini(t, gemHome)
+	gemO := chatOpts(t, gemHome, "XDG_STATE_HOME="+filepath.Join(gemHome, "state"))
 	for _, tc := range []struct {
 		name string
+		o    opts
 		args []string
 	}{
-		{"export gemini unsupported", []string{"chat", "export", "gemini:" + geminiID}},
-		{"export show missing", []string{"chat", "export", "show", "261215-zzzzzz"}},
-		{"export rm missing", []string{"chat", "export", "rm", "261215-zzzzzz"}},
+		{"export gemini unsupported", gemO, []string{"chat", "export", "gemini:" + geminiID}},
+		{"export show missing", o, []string{"chat", "export", "show", "261215-zzzzzz"}},
+		{"export rm missing", o, []string{"chat", "export", "rm", "261215-zzzzzz"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := runEnv(t, o, tc.args...)
+			r := runEnv(t, tc.o, tc.args...)
 			if r.exit != 1 {
 				t.Errorf("%s: exit=%d want 1 (stdout=%q stderr=%q)", tc.name, r.exit, r.stdout, r.stderr)
 			}
@@ -271,7 +275,7 @@ func TestChatExportImport_ExitCodesAndCompletions(t *testing.T) {
 	checkCompletion(t, o, []string{expEnv.Result.ID}, ":4", "chat", "export", "show", "")
 	checkCompletion(t, o, []string{expEnv.Result.ID}, ":4", "chat", "export", "rm", "")
 	checkCompletion(t, o, []string{expEnv.Result.ID}, ":4", "chat", "export", "render", "")
-	checkCompletion(t, o, []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "opencode", "pi"}, ":4", "chat", "import", "--cli", "")
+	checkCompletion(t, o, []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}, ":4", "chat", "import", "--cli", "")
 	checkCompletion(t, o, []string{"auto", "canonical", "native", "prompt"}, ":4", "chat", "import", "--mode", "")
 }
 

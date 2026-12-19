@@ -8,7 +8,8 @@ The first cut is built and released (`v0.2.0`, in the Homebrew tap and the `shll
 
 - **Lookup**: `gig who [role]` resolves a role to a CLI, model, effort and the start and run commands, with where each value came from.
 - **Launching**: `gig start [role]` replaces gig with the agent's interactive command; `gig run [role]` runs it headless on a prompt from stdin.
-- **Agent CLI definitions**: `gig clis`, `gig clis show`. Eight ship in the binary (`agy`, `claude`, `codex`, `copilot`, `gemini`, `kimi`, `opencode`, `pi`); user files add or replace them.
+- **Agent CLI definitions**: `gig clis`, `gig clis show`. Seven ship in the binary (`agy`, `claude`, `codex`, `copilot`, `kimi`, `opencode`, `pi`); user files add or replace them. Definitions also hold display `meta`, canonical `home`, `instructions`, `commands`, and non-secret `auth` readiness/login facts.
+- **Auth readiness**: `gig auth status [cli] [--json]` checks non-secret `env`, `os.Stat` file, and exit-code-only `argv` probes via `internal/auth` (never called on `who`/`start`/`run`), and `gig doctor` emits non-fatal `auth:<cli>` rows for installed active-roster CLIs.
 - **Presets**: every `gig preset` subcommand (`ls`, `show`, `use`, `cp`, `mv`, `rm`, `set`, `unset`, `put`). Six ship (`antigravity`, `claude`, `codex`, `claude-codex-kimi`, `opencode-muse`, `pi-gemini`).
 - **Roles**: five shipped (`session`, `orchestrator`, `worker`, `review`, `fast`), plus `gig role ls|add|rm` for the roles tools register.
 - **Context hooks**: `gig hook ls|add|rm`. A hook names the preset for where you are.
@@ -33,6 +34,7 @@ src/
   cmd/gig/          # main.go + one file per command; lookup.go is the path who, start and run share;
                     # skill.md is an embedded copy
   internal/
+    auth/           # non-secret auth readiness checker (env -> os.Stat -> 3s isolated io.Discard argv)
     chats/          # locate and list an agent CLI's chats: per-CLI readers, live detection, the OpenCode export
     clis/           # agent CLI definitions: load, validate, flatten `extends`, substitute placeholders; shipped/*.yaml
     config/         # the config root (~/.config/gig), config.yaml, atomic file writes

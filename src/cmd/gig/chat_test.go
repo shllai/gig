@@ -133,6 +133,7 @@ func writeAgyChat(t *testing.T, root, id string) string {
 
 func TestChatPath_FindsEachReader(t *testing.T) {
 	home := t.TempDir()
+	writeUserGemini(t, home)
 	cwd := filepath.Join(home, "work")
 	cases := []struct {
 		ref  string

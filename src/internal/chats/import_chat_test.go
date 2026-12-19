@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sahil87/gig/internal/clis"
 	"gopkg.in/yaml.v3"
 )
 
@@ -238,7 +239,12 @@ func TestImportChat_PromptFallbackAndCrossMachineTarball(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", stateB)
 
 	for _, target := range []string{"kimi", "opencode", "agy", "gemini"} {
-		tDef := loadShippedCLI(t, target)
+		tDef := func() *clis.Definition {
+			if target == "gemini" {
+				return loadUserGeminiCLI(t)
+			}
+			return loadShippedCLI(t, target)
+		}()
 		res, err := ImportChat(ImportOptions{
 			Source:    tgz,
 			TargetDef: tDef,

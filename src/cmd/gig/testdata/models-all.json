@@ -145,12 +145,6 @@
       "models": []
     },
     {
-      "cli": "gemini",
-      "discovery": "none",
-      "from": "definition",
-      "models": []
-    },
-    {
       "cli": "kimi",
       "discovery": "kimi",
       "from": "cache",

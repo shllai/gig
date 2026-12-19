@@ -106,13 +106,12 @@ func TestConfigRoot_UnsetHomeIsAnActionableError(t *testing.T) {
 
 func TestClis_ListsShippedDefinitions(t *testing.T) {
 	env, r := clisJSON(t, opts{})
-	if got := names(env.Result); !reflect.DeepEqual(got, []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "opencode", "pi"}) {
-		t.Errorf("names = %v, want the eight shipped CLIs (sorted)", got)
+	if got := names(env.Result); !reflect.DeepEqual(got, []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}) {
+		t.Errorf("names = %v, want the seven shipped CLIs (sorted)", got)
 	}
 	descriptions := map[string]string{
 		"agy": "agy (Gemini)", "claude": "Claude Code", "codex": "OpenAI Codex CLI",
 		"copilot":  "GitHub Copilot CLI; uses its default model unless a preset names one",
-		"gemini":   "Gemini CLI; uses its default model unless a preset names one",
 		"kimi":     "Kimi CLI; uses your default_model unless a preset names a model",
 		"opencode": "OpenCode; uses its default model unless a preset names one",
 		"pi":       "pi coding agent; uses its default model unless a preset names one",
@@ -176,7 +175,6 @@ func TestClisShow_Process(t *testing.T) {
 	want := map[string]processView{
 		"claude":   {Binary: "claude", Comm: []string{"claude", "claude-code"}, Version: []string{"claude", "--version"}},
 		"codex":    {Binary: "codex", Comm: []string{"codex"}, Version: []string{"codex", "--version"}},
-		"gemini":   {Binary: "gemini", Comm: []string{"gemini"}, Host: "node", Version: []string{"gemini", "--version"}},
 		"copilot":  {Binary: "copilot", Comm: []string{"copilot"}, Version: []string{"copilot", "--version"}},
 		"kimi":     {Binary: "kimi", Comm: []string{"kimi", "kimi-code"}, Version: []string{"kimi", "--version"}},
 		"opencode": {Binary: "opencode", Comm: []string{"opencode"}, Version: []string{"opencode", "--version"}},
@@ -297,8 +295,8 @@ func jsonEmpty(raw json.RawMessage) bool {
 func TestClisFull_CarriesEveryShippedKey(t *testing.T) {
 	shipped := filepath.Join("..", "..", "internal", "clis", "shipped")
 	files, err := filepath.Glob(filepath.Join(shipped, "*.yaml"))
-	if err != nil || len(files) != 8 {
-		t.Fatalf("want eight shipped definitions, got %v (%v)", files, err)
+	if err != nil || len(files) != 7 {
+		t.Fatalf("want seven shipped definitions, got %v (%v)", files, err)
 	}
 	env := fullJSON(t, opts{})
 	rows := map[string]map[string]json.RawMessage{}
@@ -308,7 +306,7 @@ func TestClisFull_CarriesEveryShippedKey(t *testing.T) {
 		rows[name] = row
 		order = append(order, name)
 	}
-	if want := []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "opencode", "pi"}; !reflect.DeepEqual(order, want) {
+	if want := []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}; !reflect.DeepEqual(order, want) {
 		t.Errorf("order = %v, want %v", order, want)
 	}
 	for _, file := range files {
@@ -368,9 +366,9 @@ func TestClisFull_RequiresJSON(t *testing.T) {
 	}
 }
 
-// The whole eight-row output stays byte-identical to the build captured at the
-// change's merge base in testdata/clis-before.json: adding definition keys must
-// never reshape the list contract other tools parse.
+// The whole seven-row output stays byte-identical to the build captured at the
+// change's merge base in testdata/clis-before.json (with gemini retired): adding
+// definition keys must never reshape the list contract other tools parse.
 func TestClis_ExistingRowsAreByteIdenticalToTheGolden(t *testing.T) {
 	r := runEnv(t, opts{env: []string{"PATH=" + t.TempDir()}}, "clis", "--json")
 	if r.exit != 0 || r.stderr != "" {
@@ -384,8 +382,8 @@ func TestClis_ExistingRowsAreByteIdenticalToTheGolden(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.stdout), &env); err != nil {
 		t.Fatal(err)
 	}
-	if len(env.Result) != 8 {
-		t.Errorf("rows = %d, want the eight shipped CLIs", len(env.Result))
+	if len(env.Result) != 7 {
+		t.Errorf("rows = %d, want the seven shipped CLIs", len(env.Result))
 	}
 }
 
@@ -398,7 +396,6 @@ func TestClis_ShippedYAMLKeepsProvenance(t *testing.T) {
 		"claude":   {[]string{"claude 2.1.332"}, true},
 		"codex":    {[]string{"codex-cli 0.174.0"}, true},
 		"copilot":  {[]string{"1.0.121"}, false},
-		"gemini":   {[]string{"not installed", "unverified"}, false},
 		"kimi":     {[]string{"kimi 2.9.0", "ships no model", "default_model"}, true},
 		"opencode": {[]string{"2.4.4"}, false},
 		"pi":       {[]string{"pi 1.9.0", "pi --help"}, false},
@@ -531,14 +528,14 @@ func TestClis_ListFromRemovedWorkingDirectory(t *testing.T) {
 			}
 		}
 	}
-	checkJSON(8)
+	checkJSON(7)
 	writeCLI(t, f.home, "needs-dir", "start: ['agent-{dir}']\n")
 	writeCLI(t, f.home, "drops-dir", "start: ['agent-{dir}-{model}', actual]\n")
 	writeCLI(t, f.home, "session-only", "start: ['agent-{role}']\n")
 	writeCLI(t, f.home, "bare-flag", "start: ['-optional', '{model}', actual]\n")
 	f.agent("agent-session")
 	f.agent("actual")
-	checkJSON(12)
+	checkJSON(11)
 }
 
 func TestClis_UserFileOverridesShippedAndAdds(t *testing.T) {
@@ -551,7 +548,7 @@ roles:
 	writeCLI(t, home, "extra", "description: an added one\nstart: [extra]\n")
 
 	env, _ := clisJSON(t, opts{home: home})
-	if got := names(env.Result); !reflect.DeepEqual(got, []string{"agy", "claude", "codex", "copilot", "extra", "gemini", "kimi", "opencode", "pi"}) {
+	if got := names(env.Result); !reflect.DeepEqual(got, []string{"agy", "claude", "codex", "copilot", "extra", "kimi", "opencode", "pi"}) {
 		t.Errorf("names = %v", got)
 	}
 	codex := find(env.Result, "codex")
@@ -627,7 +624,7 @@ func TestClis_ValidationRefusesBadFiles(t *testing.T) {
 			home := t.TempDir()
 			path := writeCLI(t, home, c.file, c.body)
 			env, r := clisJSON(t, opts{home: home})
-			if got := names(env.Result); !reflect.DeepEqual(got, []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "opencode", "pi"}) {
+			if got := names(env.Result); !reflect.DeepEqual(got, []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}) {
 				t.Errorf("names = %v, the invalid file must be skipped", got)
 			}
 			if !strings.Contains(r.stderr, "warning:") || !strings.Contains(r.stderr, path) || !strings.Contains(r.stderr, c.wantInWarning) {
@@ -855,8 +852,8 @@ func TestClis_HumanColumns(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", r.exit, r.stderr)
 	}
 	lines := strings.Split(strings.TrimRight(r.stdout, "\n"), "\n")
-	if len(lines) != 10 {
-		t.Fatalf("want a header plus 9 CLIs, got %d lines:\n%s", len(lines), r.stdout)
+	if len(lines) != 9 {
+		t.Fatalf("want a header plus 8 CLIs, got %d lines:\n%s", len(lines), r.stdout)
 	}
 	if !reflect.DeepEqual(strings.Fields(lines[0]), []string{"NAME", "SOURCE", "INSTALLED", "DESCRIPTION"}) {
 		t.Fatalf("header = %q, want NAME SOURCE INSTALLED DESCRIPTION", lines[0])
@@ -877,10 +874,10 @@ func TestClis_HumanColumns(t *testing.T) {
 			t.Errorf("columns not aligned with the header: %q", l)
 		}
 	}
-	if !reflect.DeepEqual(order, []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "mine", "opencode", "pi"}) {
+	if !reflect.DeepEqual(order, []string{"agy", "claude", "codex", "copilot", "kimi", "mine", "opencode", "pi"}) {
 		t.Errorf("order = %v, want sorted by name", order)
 	}
-	if !strings.Contains(lines[7], "user") || !strings.Contains(lines[7], "my own") || !strings.Contains(lines[1], "shipped") {
+	if !strings.Contains(lines[6], "user") || !strings.Contains(lines[6], "my own") || !strings.Contains(lines[1], "shipped") {
 		t.Errorf("sources/descriptions missing:\n%s", r.stdout)
 	}
 }
@@ -1125,8 +1122,30 @@ func TestClisShow_DiscoverInHumanYAML(t *testing.T) {
 	if r := runEnv(t, opts{}, "clis", "show", "agy"); r.exit != 0 || !strings.Contains(r.stdout, "reader: agy") {
 		t.Errorf("agy: exit %d, want a discover: reader: agy entry:\n%s", r.exit, r.stdout)
 	}
-	if r := runEnv(t, opts{}, "clis", "show", "gemini"); strings.Contains(r.stdout, "discover") {
-		t.Errorf("gemini has no discovery but the output mentions it:\n%s", r.stdout)
+	if r := runEnv(t, opts{}, "clis", "show", "copilot"); strings.Contains(r.stdout, "discover") {
+		t.Errorf("copilot has no discovery but the output mentions it:\n%s", r.stdout)
+	}
+}
+
+func TestClis_UserGeminiLoadsAndResolves(t *testing.T) {
+	// Without a user file, gemini is absent from shipped CLIs and unknown to who.
+	if r := runEnv(t, opts{}, "who", "--cli", "gemini"); r.exit != 1 || !strings.Contains(r.stderr, `unknown CLI "gemini"`) {
+		t.Fatalf("expected unknown CLI gemini without user file: exit %d, stderr %q", r.exit, r.stderr)
+	}
+
+	home := t.TempDir()
+	writeUserGemini(t, home)
+	env, r := clisJSON(t, opts{home: home})
+	if r.exit != 0 {
+		t.Fatalf("clis --json: exit %d, stderr %q", r.exit, r.stderr)
+	}
+	g := find(env.Result, "gemini")
+	if g == nil || g.Source != "user" {
+		t.Fatalf("user gemini row = %+v, want source user", g)
+	}
+	who, wr := whoJSON(t, opts{home: home}, "worker", "--cli", "gemini")
+	if wr.exit != 0 || who.Result.CLI != "gemini" {
+		t.Fatalf("who --cli gemini: exit %d, stderr %q, res %+v", wr.exit, wr.stderr, who.Result)
 	}
 }
 
@@ -1162,7 +1181,6 @@ func TestClis_CanResumeAndForkAreDerived(t *testing.T) {
 		"claude":   {true, true, true, true},
 		"codex":    {true, true, true, true},
 		"copilot":  {true, false, true, true},
-		"gemini":   {false, false, false, false},
 		"kimi":     {true, false, true, false},
 		"opencode": {true, false, true, false},
 		"pi":       {true, true, true, true},
@@ -1242,7 +1260,7 @@ func TestClisShow_AgyFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := env.Result
-	if got.Verified != "1.5.28" {
+	if got.Verified != "1.6.1" {
 		t.Errorf("verified = %q", got.Verified)
 	}
 	if !got.Can.Run || got.Can.Native || !reflect.DeepEqual(got.Can.Effort, []string{"low", "medium", "high", "xhigh"}) {
@@ -1250,5 +1268,63 @@ func TestClisShow_AgyFacts(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Screen.Composer, []string{">"}) || len(got.Screen.PasteChips) != 1 {
 		t.Errorf("screen = %+v, want composer [>] and the one paste chip", got.Screen)
+	}
+}
+
+func TestClisShow_StaticFactsAndFullSurfacing(t *testing.T) {
+	show := clisShowJSON(t, opts{}, "claude")
+	for _, key := range []string{"meta", "home", "instructions", "commands"} {
+		if jsonEmpty(show[key]) {
+			t.Errorf("clis show claude --json lacks %q", key)
+		}
+	}
+	copilotShow := clisShowJSON(t, opts{}, "copilot")
+	if _, ok := copilotShow["commands"]; ok {
+		t.Errorf("copilot should omit commands, got %s", copilotShow["commands"])
+	}
+
+	human := runEnv(t, opts{}, "clis", "show", "claude")
+	if human.exit != 0 {
+		t.Fatalf("exit %d, stderr %q", human.exit, human.stderr)
+	}
+	for _, want := range []string{"meta:", "display_name: Claude Code", "home:", "CLAUDE_CONFIG_DIR", "instructions:", "commands:"} {
+		if !strings.Contains(human.stdout, want) {
+			t.Errorf("clis show claude human output missing %q:\n%s", want, human.stdout)
+		}
+	}
+
+	compact := runEnv(t, opts{}, "clis", "--json")
+	if compact.exit != 0 {
+		t.Fatalf("clis --json: exit %d, stderr %q", compact.exit, compact.stderr)
+	}
+	for _, forbidden := range []string{`"meta"`, `"home"`, `"instructions"`, `"commands"`, `"auth"`} {
+		if strings.Contains(compact.stdout, forbidden) {
+			t.Errorf("compact gig clis --json must omit %s:\n%s", forbidden, compact.stdout)
+		}
+	}
+
+	full := fullJSON(t, opts{})
+	if len(full.Result) != 7 {
+		t.Fatalf("full rows = %d, want 7", len(full.Result))
+	}
+	for _, row := range full.Result {
+		name := rowName(t, row)
+		for _, key := range []string{"meta", "home", "instructions"} {
+			if jsonEmpty(row[key]) {
+				t.Errorf("%s: --full row lacks %q", name, key)
+			}
+		}
+	}
+}
+
+func TestClis_InvalidStaticFactsFailOpen(t *testing.T) {
+	home := t.TempDir()
+	path := writeCLI(t, home, "badfacts", "start: [badfacts]\nhome: { default: 'relative/dir' }\n")
+	env, r := clisJSON(t, opts{home: home})
+	if find(env.Result, "badfacts") != nil {
+		t.Error("invalid badfacts definition must be skipped")
+	}
+	if !strings.Contains(r.stderr, path) || !strings.Contains(r.stderr, "home.default") {
+		t.Errorf("stderr = %q, want warning naming %s and home.default", r.stderr, path)
 	}
 }

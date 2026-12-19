@@ -204,6 +204,8 @@ var questionCommands = [][]string{
 	{}, // bare gig off a terminal prints the roster
 	{"clis"},
 	{"clis", "show", "claude"},
+	{"auth", "status"},
+	{"auth", "status", "--json"},
 	{"models", "--cached"},
 	{"skills", "dirs"},
 	{"preset", "ls"},

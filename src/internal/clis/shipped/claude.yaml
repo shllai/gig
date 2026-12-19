@@ -1,6 +1,19 @@
 # Flags from fab 2.31.1 defaults.yaml (clis.claude), re-checked against claude 2.1.332.
 # Chats: claude 2.1.332 --help (--resume, --fork-session); layout projects/<slug>/<uuid>.jsonl.
 description: "Claude Code"
+meta:
+  display_name: "Claude Code"
+  homepage: "https://docs.anthropic.com/en/docs/claude-code"
+  icon: "claude"
+home:
+  env: CLAUDE_CONFIG_DIR
+  default: "~/.claude"
+instructions:
+  user: ["${CLAUDE_CONFIG_DIR:-~/.claude}/CLAUDE.md"]
+  project: [CLAUDE.md, CLAUDE.local.md]
+commands:
+  dirs: ["${CLAUDE_CONFIG_DIR:-~/.claude}/commands"]
+  project: [.claude/commands]
 start: [claude, --permission-mode, bypassPermissions, -n, "{dir}", --model, "{model}", --effort, "{effort}"]
 run: [claude, -p, --permission-mode, bypassPermissions, --model, "{model}", --effort, "{effort}"]
 prompt: stdin
@@ -39,7 +52,7 @@ chat:
   resume: ["--resume", "{id}"]
   fork: ["--resume", "{id}", "--fork-session"]
 start_prompt: argument
-verified: "2.1.332"
+verified: "2.1.352"
 # Events: Claude Code 2.1.332 hooks (settings.json, nested shape). Hooks are read
 # at session start; SessionStart source is startup|resume|clear|compact|fork, and
 # only compact fires mid-turn. SessionStart/UserPromptSubmit stdout reaches the
@@ -57,3 +70,9 @@ events:
     session_end:   [{ event: SessionEnd }]
   payload: { chat_field: session_id, mid_turn_sources: [compact] }
   note: "Claude Code reads hooks at session start: restart running sessions to pick them up."
+auth:
+  check:
+    files: ["${CLAUDE_CONFIG_DIR:-~/.claude}/.credentials.json"]
+    env: ["ANTHROPIC_API_KEY"]
+    argv: ["claude", "auth", "status"]
+  login: ["claude", "auth", "login"]

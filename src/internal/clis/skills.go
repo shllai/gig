@@ -91,6 +91,24 @@ func ExpandSkillDir(entry string) (string, error) {
 	return expandHome(entry)
 }
 
+// ExpandHome resolves a CLI's canonical config home directory at call time:
+// when h.Env is set and os.Getenv(h.Env) is an absolute path, that override is
+// returned; otherwise h.Default is ~-expanded.
+func ExpandHome(h *Home) (string, error) {
+	if h == nil {
+		return "", errors.New("home is not configured")
+	}
+	if h.Env != "" {
+		if prefix := os.Getenv(h.Env); filepath.IsAbs(prefix) {
+			return prefix, nil
+		}
+	}
+	if h.Default == "" {
+		return "", errors.New("home.default is empty")
+	}
+	return expandHome(h.Default)
+}
+
 func expandHome(path string) (string, error) {
 	if path != "~" && !strings.HasPrefix(path, "~/") {
 		return path, nil

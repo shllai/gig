@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Agent CLI definitions covering YAML format, the eight shipped CLIs, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, model discovery, process, skills with call-time path expansion, screen patterns, chat facts (id, locate, live, export, import, resume, fork, start_prompt), lifecycle events, verified versions, extends flattening, user overrides and fail-open validation."
+description: "Agent CLI definitions covering YAML format, the seven shipped CLIs, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, meta, home, instructions, commands, auth readiness, model discovery, process, skills, screen patterns, chat facts, lifecycle events, verified versions, extends flattening, user overrides and fail-open validation."
 ---
 # Agent CLI Definitions
 
@@ -8,16 +8,20 @@ description: "Agent CLI definitions covering YAML format, the eight shipped CLIs
 
 ## Overview
 
-What gig knows about an agent CLI — how to start it, how it takes a model and an effort level, the process it runs as, where it loads skills from, what its screen shows, where its chats live and how to resume or fork one, how it reports lifecycle events, and the version those facts were checked against — is data (Constitution V). One YAML file describes one CLI. Eight definitions ship embedded in the binary (`src/internal/clis/shipped/*.yaml`, `go:embed`); users add or replace definitions in `~/.config/gig/clis/<name>.yaml`. Loading, validation and flattening live in `src/internal/clis`. The resolver that consumes definitions is in [roles-and-resolver](/resolution/roles-and-resolver.md); the chat readers selected by `chat` are in [chats](/resolution/chats.md); the commands that show them, including `gig skills dirs`, are in [commands](/cli/commands.md). How a definition's `discover` key is used to list models is in [model-discovery](/resolution/model-discovery.md); how `events` is installed and inspected is in [lifecycle-events](/resolution/lifecycle-events.md).
+What gig knows about an agent CLI — how to start it, how it takes a model and an effort level, its display metadata, canonical config home, instruction and custom command paths, non-secret auth readiness and login command, the process it runs as, where it loads skills from, what its screen shows, where its chats live and how to resume or fork one, how it reports lifecycle events, and the version those facts were checked against — is data (Constitution V). One YAML file describes one CLI. Seven definitions ship embedded in the binary (`src/internal/clis/shipped/*.yaml`, `go:embed`); users add or replace definitions in `~/.config/gig/clis/<name>.yaml`. Loading, validation and flattening live in `src/internal/clis`. The resolver that consumes definitions is in [roles-and-resolver](/resolution/roles-and-resolver.md); the chat readers selected by `chat` are in [chats](/resolution/chats.md); the commands that show them, including `gig skills dirs` and `gig auth status`, are in [commands](/cli/commands.md). How a definition's `discover` key is used to list models is in [model-discovery](/resolution/model-discovery.md); how `events` is installed and inspected is in [lifecycle-events](/resolution/lifecycle-events.md).
 
 ## Requirements
 
 ### Requirement: File format
-A definition SHALL be a YAML file whose keys are `description`, `start`, `run`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events` and `verified`. Unknown top-level keys are a validation error (strict decode).
+A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `auth` and `verified`. Unknown top-level keys are a validation error (strict decode).
 
 | Key | Meaning |
 |-----|---------|
 | `description` | One plain line for display in `gig clis` |
+| `meta` | Display metadata: `{display_name?, homepage?, icon?}`. Optional |
+| `home` | Canonical config directory: `{env?, default}`. Optional |
+| `instructions` | Instruction file paths: `{user?, project?}`. Optional |
+| `commands` | Custom slash-command or workflow directories: `{dirs?, project?}`. Optional |
 | `start` | Argument list that starts an interactive session. Required, non-empty after flattening |
 | `run` | Argument list for a headless run. Optional |
 | `prompt` | How a prompt is delivered: `stdin` (default), `argument`, or `flag:<name>` such as `flag:-p` |
@@ -26,13 +30,14 @@ A definition SHALL be a YAML file whose keys are `description`, `start`, `run`, 
 | `skill_prefix` | Character the CLI uses to invoke a skill, `$` for codex and `/` for the rest |
 | `extends` | Name of one parent definition |
 | `env` | Map of environment variable name to a `$OTHER` reference or boolean toggle literal (`"0"`, `"1"`, `"true"`, `"false"`) |
-| `discover` | How the CLI's models are discovered: `{reader: claude\|codex\|kimi\|pi}` or `{argv: [...]}`; `{}` means none. Optional |
+| `discover` | How the CLI's models are discovered: `{reader: agy\|claude\|codex\|kimi\|pi}` or `{argv: [...]}`; `{}` means none. Optional |
 | `process` | The process the CLI runs as: `{binary, comm?, host?, version?}`. Optional |
 | `skills` | Where the CLI loads skills from: `{dirs?, project?}`. Optional |
 | `screen` | Screen patterns: `{composer?, layouts?, dialogs?, walls?, paste_chips?, image_chips?, popups?}`. Optional |
 | `chat` | Chat facts: `{id, locate, live?, export?, import?, resume?, fork?}`. Optional |
 | `start_prompt` | How a start command takes an opening prompt: `argument` or `flag:<name>`. Optional |
 | `events` | Lifecycle-event facts: `{installer, path, moments, payload?, reply?, note?}`. Optional |
+| `auth` | Non-secret authentication readiness facts: `{check?: {files?, env?, argv?}, login?}`. Optional |
 | `verified` | The CLI version these facts were last checked against. Optional |
 
 The CLI name is the file stem and SHALL match `^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`; role names under `roles` and the `extends` target follow the same rule.
@@ -186,6 +191,37 @@ The moment names are the closed vocabulary in [lifecycle-events](/resolution/lif
 - **WHEN** `gig clis show x --json` runs
 - **THEN** `result.events` is claude's block, and `gig events status` reports x and claude as sharing one config path
 
+### Requirement: `meta`, `home`, `instructions` and `commands`
+Four optional keys hold static UI and filesystem facts per CLI. All four are decoded strictly (`KnownFields(true)`), replaced whole through `extends`, surfaced in `gig clis show <name>` (human YAML and JSON) and `gig clis --json --full`, and omitted from compact `gig clis --json`:
+
+- `meta` (`{display_name?, homepage?, icon?}`): `icon` (when non-empty) SHALL match `^[a-z0-9][a-z0-9-]{0,31}$`; `homepage` (when non-empty) SHALL match `^https?://\S+$`.
+- `home` (`{env?, default}`): `env` (when non-empty) SHALL match `^[A-Za-z_][A-Za-z0-9_]*$` (bare variable name, no `$`); `default` is required when `home` is set and SHALL be `~`, `~/…`, or `/…` with no `$` and no `..` path segment. `clis.ExpandHome(h *Home) (string, error)` returns `os.Getenv(h.Env)` when `h.Env != ""` and the value is an absolute path, otherwise `~`-expands `h.Default` at call time.
+- `instructions` (`{user?, project?}`): each `user` entry SHALL satisfy `validUserPath` (`~`, `~/…`, `/…`, or `${NAME:-default}…` with a `~`/`~/`/`/` default, no extra `$`, and no `..` path segment in either the `${NAME:-default}` default or any trailing path suffix); each `project` entry SHALL satisfy `validSkillProject` (non-empty relative path, no leading `/` or `~`, no `..` segment, no `$`).
+- `commands` (`{dirs?, project?}`): each `dirs` entry SHALL satisfy `validUserPath`; each `project` entry SHALL satisfy `validSkillProject`.
+
+#### Scenario: Path traversal rejected in `${NAME:-default}`
+- **GIVEN** a user file `clis/x.yaml` with `instructions: { user: ["${X:-~/..}/CLAUDE.md"] }` or `auth: { check: { files: ["${X:-/a/..}"] } }`
+- **WHEN** definitions load
+- **THEN** `x` is skipped with a warning naming the file and offending field
+
+### Requirement: `auth`
+`auth` is an optional map `{check?: {files?, env?, argv?}, login?}` decoded strictly and replaced whole through `extends`, surfaced in `gig clis show` and `gig clis --json --full`, and omitted from compact `gig clis --json`:
+
+- `auth.check.files[]`: each entry SHALL satisfy `validUserPath` (same grammar as `instructions.user`, forbidding `..` in both `${NAME:-default}` defaults and suffixes).
+- `auth.check.env[]`: each entry SHALL match `^[A-Za-z_][A-Za-z0-9_]*$` (bare variable name, no `$`).
+- `auth.check.argv`: when non-nil, SHALL be a non-empty command list whose first element is non-empty with no `{…}` placeholders.
+- `auth.login`: when non-nil, SHALL be a non-empty command list whose first element is non-empty with no `{…}` placeholders.
+
+Package `src/internal/auth/` evaluates readiness without ever opening or reading credential files, printing/logging/returning env values, or capturing subprocess output (Constitution VII):
+
+1. `!installed(def)` → `not_installed` (`installed: false`).
+2. Missing or empty `auth.check` → `unknown` (`installed: true`).
+3. `env`: any `os.Getenv(name) != ""` → `ready` (`method: "env"`).
+4. `files`: any `clis.ExpandSkillDir(entry)` satisfying `os.Stat` regular file with `size > 0` → `ready` (`method: "file"`).
+5. `argv`: direct `exec.CommandContext` with no shell, `3 * time.Second` timeout, `proc.Isolate`, `cmd.WaitDelay = 100 * time.Millisecond`, `Stdout = io.Discard`, `Stderr = io.Discard`; exit 0 (or `exec.ErrWaitDelay` after exit 0) → `ready` (`method: "argv"`), otherwise `unauthenticated`.
+
+Multi-CLI checks execute concurrently while preserving input slice order. `internal/auth` is never invoked on the resolve path (`who`, `start`, `run`) per Constitution III.
+
 ### Requirement: `verified`
 `verified` is an optional string matching `^[0-9]+(\.[0-9]+)*$`; an invalid value is a validation error naming `verified`. It records the CLI version the definition's facts were last checked against. Through `extends` the child's non-empty value wins. `gig doctor` compares the installed version against it (see [commands](/cli/commands.md#requirement-gig-doctor)).
 
@@ -215,7 +251,7 @@ A definition MAY extend one parent, resolved by name against the merged shipped 
 - `description`, `prompt` and `skill_prefix` take the child's value when non-empty.
 - Lists (`start`, `run`, `can.effort`) share one rule: absent inherits the parent's list, present replaces it, and an explicitly empty list replaces it with nothing. `run: []` therefore removes the headless form.
 - `discover` is replaced whole: absent inherits the parent's, present replaces it entirely, and `discover: {}` replaces it with no discovery.
-- `process`, `skills` and `screen` follow the same replace-whole rule as `discover`.
+- `process`, `skills`, `screen`, `meta`, `home`, `instructions`, `commands` and `auth` follow the same replace-whole rule as `discover`.
 - `chat` merges per sub-key: `id`, `locate`, `live`, `export`, `import`, `resume` and `fork` each replace the parent's when set. `start_prompt` is a scalar: the child's non-empty value wins.
 - `events` merges per sub-key: `installer`, `path`, `reply` and `note` are child-wins when present (including an explicitly empty `reply` or `note`); `moments` merge per moment (a child's list replaces the parent's for that moment); `payload` merges per field.
 - `verified` takes the child's value when non-empty.
@@ -234,7 +270,7 @@ A chain longer than 5 definitions, a cycle, or an unknown parent is a validation
 - **THEN** `command.start` is claude's argument list with `kimi-k3`, `env` is `{"ANTHROPIC_API_KEY": "$MOONSHOT_API_KEY"}`, and `gig who session --cli claude-moonshot` still resolves claude's `opus`
 
 ### Requirement: Shipped definitions
-gig SHALL ship `agy`, `claude`, `codex`, `copilot`, `gemini`, `kimi`, `opencode` and `pi`. Each carries `process`, `skills`, `events` and `verified`, `chat` where chats can be located, resumed or forked, `start_prompt` where an opening prompt is accepted, and `screen` where values are known. Their `description` values are `agy (Gemini)`, `Claude Code`, `OpenAI Codex CLI`, `GitHub Copilot CLI; uses its default model unless a preset names one`, `Gemini CLI; uses its default model unless a preset names one`, `Kimi CLI; uses your default_model unless a preset names a model` and `OpenCode; uses its default model unless a preset names one` and `pi coding agent; uses its default model unless a preset names one`, respectively. The YAML comments in each shipped file carry provenance.
+gig SHALL ship `agy`, `claude`, `codex`, `copilot`, `kimi`, `opencode` and `pi`. Each carries `meta`, `home`, `instructions`, `auth`, `process`, `skills`, `events` and `verified`, `commands` where custom command directories apply (all except `copilot`), `chat` where chats can be located, resumed or forked, `start_prompt` where an opening prompt is accepted, and `screen` where values are known. Their `description` values are `agy (Gemini)`, `Claude Code`, `OpenAI Codex CLI`, `GitHub Copilot CLI; uses its default model unless a preset names one`, `Kimi CLI; uses your default_model unless a preset names a model`, `OpenCode; uses its default model unless a preset names one` and `pi coding agent; uses its default model unless a preset names one`, respectively. The YAML comments in each shipped file carry provenance. Any other CLI (including user-supplied `~/.config/gig/clis/gemini.yaml`) is supported via user definitions, with built-in chat reader `gemini` (`ChatReaderGemini` / `geminiReader` / `parseGoogleStats`) remaining available.
 
 | CLI | session | orchestrator | worker | review | fast | prompt | `can.effort` | `skill_prefix` |
 |-----|---------|--------------|--------|--------|-------|--------|--------------|----------------|
@@ -242,7 +278,6 @@ gig SHALL ship `agy`, `claude`, `codex`, `copilot`, `gemini`, `kimi`, `opencode`
 | codex | gpt-6.3-astra / high | gpt-6.3-astra / medium | gpt-6.3-astra / high | gpt-5.6-sol / xhigh | gpt-5.6-luna / low | stdin | low…xhigh | `$` |
 | agy | gemini-4-carbon / high | gemini-4-carbon / medium | gemini-4-carbon / high | gemini-4-carbon / high | gemini-3.8-flash / low | `flag:-p` | low…xhigh | `/` |
 | kimi | none | no entry | none | none | none | `flag:-p` | none | `/` |
-| gemini | none | no entry | none | none | none | `flag:-p` | none | `/` |
 | copilot | none | no entry | none | none | none | `flag:-p` | none…max | `/` |
 | opencode | none | no entry | none | none | none | `argument` | none | `/` |
 | pi | none | no entry | none | none | none | `stdin` | off…max | `/skill:` |
@@ -253,12 +288,11 @@ The shipped `pi` definition also sets `env: { PI_CLIPBOARD_OSC52: "1" }` so `pi`
 - codex `start` is `codex --dangerously-bypass-approvals-and-sandbox -m {model} -c model_reasoning_effort={effort}`; `run` inserts `exec` after `codex`.
 - agy `start` is `agy --dangerously-skip-permissions --model {model} --effort {effort}`; `run` adds `--print-timeout 120m`. Model and effort are separate arguments: the model is a family id (`gemini-4-carbon`) and agy accepts exactly the levels the family lists as `<family>-<level>` ids. An empty effort drops `--effort` with its placeholder. `can.effort` is the union of the levels the listed models accept (see [model-discovery](/resolution/model-discovery.md#per-model-efforts-are-not-narrower-than-the-cli-union)).
 - kimi `start` is `kimi --auto -m {model}` and `run` is `kimi -m {model}`. It ships no model for any role, so `-m` drops and kimi uses the user's own default model; its `run` carries no approval flag because `-p` rejects them.
-- gemini `start` and `run` are `gemini --yolo -m {model}`.
 - copilot `start` is `copilot --yolo --model {model} --reasoning-effort {effort}`; `run` adds `-s` after `--yolo`.
 - opencode `start` is `opencode --auto -m {model}` and `run` is `opencode run --auto -m {model}`. Both take `-m` for the model, effort is the model's `#variant`, and the prompt for `run` is a positional argument. It ships no model for any role, so `-m` drops when no model is set and opencode uses its own default.
 - pi `start` is `pi --model {model} --thinking {effort}` and `run` is `pi -p --model {model} --thinking {effort}`, with the prompt on stdin for `run` and a positional argument for `start`. `can.effort` is pi's seven thinking levels `off, minimal, low, medium, high, xhigh, max`. It ships no model and no effort for any role, so both placeholders drop with their flag and pi uses its own defaults (`settings.json` `defaultProvider`/`defaultModel`/`defaultThinkingLevel`) unless a preset names them. `skill_prefix` is `/skill:`, a multi-character string the field accepts as written.
-- `can.resume`, `can.fork`, `can.export` and `can.import` follow each CLI's `chat.*` keys: claude, codex, agy, kimi, opencode, copilot and pi can resume; claude, codex and pi can fork; all seven non-gemini CLIs set `chat.export` (`can.export: true`); `claude`, `codex`, `pi` and `copilot` set `chat.import` (`can.import: true`); `gemini` sets neither. Except for claude, `native` is `false` for all eight.
-- Discovery: agy, claude, codex, kimi and pi carry `discover: { reader: agy }`, `{ reader: claude }`, `{ reader: codex }`, `{ reader: kimi }` and `{ reader: pi }`; copilot, gemini and opencode have none.
+- `can.resume`, `can.fork`, `can.export` and `can.import` follow each CLI's `chat.*` keys: all seven shipped CLIs can resume (`chat.resume`) and export (`chat.export`); `claude`, `codex` and `pi` can fork; `claude`, `codex`, `pi` and `copilot` set `chat.import` (`can.import: true`). Except for claude, `native` is `false` for all seven.
+- Discovery: agy, claude, codex, kimi and pi carry `discover: { reader: agy }`, `{ reader: claude }`, `{ reader: codex }`, `{ reader: kimi }` and `{ reader: pi }`; copilot and opencode have none.
 
 **Chat facts**
 
@@ -267,23 +301,21 @@ The shipped `pi` definition also sets `env: { PI_CLIPBOARD_OSC52: "1" }` so `pi`
 | claude | lowercase UUID | `claude` | `claude` | `claude` | `claude` | `--resume <id>` | `--resume <id> --fork-session` | `argument` |
 | codex | UUID, any case | `codex` | — | `codex` | `codex` | `resume <id>` | `fork <id>` | `argument` |
 | agy | UUID, any case | `agy` | — | `agy` | — | `--conversation <id>` | — | `flag:--prompt-interactive` |
-| gemini | lowercase UUID | `gemini` | — | — | — | — | — | — |
 | kimi | `session_<lowercase UUID>` | `kimi` | — | `kimi` | — | `--session <id>` | — | — |
 | opencode | `ses_<12 hex><14 alnum>` | `session export --sanitize` | — | `opencode` | — | `--session <id>` | — | `flag:--prompt` |
 | copilot | UUID, any case | `copilot` | — | `copilot` | `copilot` | `--resume=<id>` | — | `flag:--interactive` |
 | pi | UUID, any case | `pi` | — | `pi` | `pi` | `--session <id>` | `--fork <id>` | `argument` |
 
-The reader names in the table select a built-in reader ([chats](/resolution/chats.md)). opencode's locate is the export argv `opencode session export --sanitize -- {id}`. pi's `chat.id` is a case-insensitive UUID, so a custom `--session-id` token that is not a UUID is not a chat gig locates. The chat facts were checked against the verified versions below; gemini is unverified (not installed) and keeps hexokit's reader.
+The reader names in the table select a built-in reader ([chats](/resolution/chats.md)). opencode's locate is the export argv `opencode session export --sanitize -- {id}`. pi's `chat.id` is a case-insensitive UUID, so a custom `--session-id` token that is not a UUID is not a chat gig locates. The chat facts were checked against the verified versions below.
 
 **Events facts**
 
-Every shipped definition carries `events`. Each maps its native events onto the moments it reports; gemini is unverified.
+Every shipped definition carries `events`. Each maps its native events onto the moments it reports.
 
 | CLI | Installer | Path | Moments (native events) | Payload |
 |-----|-----------|------|-------------------------|---------|
 | claude | `nested-json` | `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` | `session_start` SessionStart; `turn_start` UserPromptSubmit; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` Notification(permission_prompt\|elicitation_dialog\|agent_needs_input); `idle` Notification(idle_prompt), Stop, StopFailure; `session_end` SessionEnd | `chat_field: session_id`, `mid_turn_sources: [compact]` |
 | codex | `nested-json` | `${CODEX_HOME:-~/.codex}/hooks.json` | `session_start` SessionStart; `turn_start` UserPromptSubmit; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` PermissionRequest; `idle` Interrupt, Stop; `session_end` SessionEnd | `chat_field: session_id`, `mid_turn_sources: [compact]` |
-| gemini | `nested-json` | `~/.gemini/settings.json` | `session_start` SessionStart; `turn_start` BeforeAgent; `tool_start` BeforeTool; `tool_end` AfterTool; `waiting` Notification(ToolPermission); `idle` AfterAgent; `session_end` SessionEnd | `chat_field: session_id` |
 | agy | `named-json` | `~/.gemini/config/hooks.json` | `session_start` SessionStart; `turn_start` PreInvocation; `tool_start` PreToolUse (matcher `*`); `tool_end` PostToolUse (matcher `*`); `idle` Stop | `chat_field: conversationId`, `idle_field: fullyIdle`; no `reply` |
 | copilot | `hook-file` | `${COPILOT_HOME:-~/.copilot}/hooks` | `session_start` sessionStart; `turn_start` userPromptSubmitted; `tool_start` preToolUse; `tool_end` postToolUse; `waiting` permissionRequest, notification(permission_prompt\|elicitation_dialog); `idle` notification(agent_idle), agentStop; `session_end` sessionEnd | `chat_field: sessionId` |
 | kimi | `toml-block` | `${KIMI_CODE_HOME:-~/.kimi-code}/config.toml` | `session_start` SessionStart; `turn_start` TurnStarted; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` PermissionRequest; `idle` Interrupt, Stop, StopFailure; `session_end` SessionEnd | `chat_field: session_id` |
@@ -300,7 +332,6 @@ Each definition carries a one-line `note` naming the activation step the person 
 | codex | codex | `[codex]` | — |
 | agy | agy | `[agy, antigravity]` | — |
 | kimi | kimi | `[kimi, kimi-code]` | — |
-| gemini | gemini | default `[gemini]` | node |
 | copilot | copilot | `[copilot]` | — |
 | opencode | opencode | `[opencode]` | — |
 | pi | pi | `[pi]` | — |
@@ -315,22 +346,32 @@ Every definition leaves `process.version` at its default `[binary, --version]`.
 | codex | `${CODEX_HOME:-~/.codex}/skills`, `~/.agents/skills` | `.agents/skills` |
 | agy | `~/.gemini/config/skills`, `~/.agents/skills` | `.agents/skills` |
 | kimi | `${KIMI_CODE_HOME:-~/.kimi-code}/skills`, `~/.agents/skills` | `.kimi-code/skills`, `.agents/skills` |
-| gemini | `~/.gemini/skills`, `~/.agents/skills` | `.gemini/skills`, `.agents/skills` |
 | copilot | `${COPILOT_HOME:-~/.copilot}/skills`, `~/.agents/skills` | `.github/skills`, `.agents/skills`, `.claude/skills` |
 | opencode | `${XDG_CONFIG_HOME:-~/.config}/opencode/skills`, `~/.claude/skills`, `~/.agents/skills` | `.opencode/skills`, `.claude/skills`, `.agents/skills` |
 | pi | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/skills`, `~/.agents/skills` | `.pi/skills`, `.agents/skills` |
 
 Claude Code reads only its own directory, not `.agents/skills`. The opencode names were confirmed against its watcher logs; pi's come from its `skills.md` and `configuration.md`.
 
+**Static CLI facts (`meta`, `home`, `instructions`, `commands`) and `auth`**
+
+| CLI | `meta` (`display_name` / `icon`) | `home` (`env` / `default`) | `instructions` (`user` / `project`) | `commands` (`dirs` / `project`) | `auth` (`check` / `login`) |
+|---|---|---|---|---|---|
+| claude | Claude Code / `claude` | `CLAUDE_CONFIG_DIR` / `~/.claude` | `${CLAUDE_CONFIG_DIR:-~/.claude}/CLAUDE.md` / `CLAUDE.md`, `CLAUDE.local.md` | `${CLAUDE_CONFIG_DIR:-~/.claude}/commands` / `.claude/commands` | env `ANTHROPIC_API_KEY`, file `.credentials.json`, argv `claude auth status` / `claude auth login` |
+| codex | OpenAI Codex CLI / `codex` | `CODEX_HOME` / `~/.codex` | `${CODEX_HOME:-~/.codex}/AGENTS.md`, `AGENTS.override.md` / `AGENTS.md`, `AGENTS.override.md` | `${CODEX_HOME:-~/.codex}/prompts` / — | env `OPENAI_API_KEY`, file `auth.json`, argv `codex login status` / `codex login` |
+| pi | pi / `pi` | `PI_CODING_AGENT_DIR` / `~/.pi/agent` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/AGENTS.md`, `CLAUDE.md` / `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/prompts` / `.pi/prompts` | env `ANTHROPIC_API_KEY` (+4), file `auth.json` / `pi auth login` |
+| agy | Antigravity CLI / `agy` | — / `~/.gemini/config` | `~/.gemini/GEMINI.md` / `GEMINI.md`, `AGENTS.md`, `CLAUDE.md` | `~/.gemini/config/workflows`, `global_workflows` / `.agents/workflows` | env `GOOGLE_APPLICATION_CREDENTIALS`, `GEMINI_API_KEY`, argv `agy login --status` / `agy login` |
+| copilot | GitHub Copilot CLI / `copilot` | `COPILOT_HOME` / `~/.copilot` | `${COPILOT_HOME:-~/.copilot}/copilot-instructions.md` / `.github/copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `GEMINI.md` | — (omitted) | env `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, file `config.json` / `copilot login` |
+| opencode | OpenCode / `opencode` | `OPENCODE_CONFIG_DIR` / `~/.config/opencode` | `${XDG_CONFIG_HOME:-~/.config}/opencode/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | `${XDG_CONFIG_HOME:-~/.config}/opencode/commands` / `.opencode/commands` | env `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, files `auth.json`, `openrouter.key`, argv `opencode auth list` / `opencode auth login` |
+| kimi | Kimi Code CLI / `kimi` | `KIMI_CODE_HOME` / `~/.kimi-code` | `${KIMI_CODE_HOME:-~/.kimi-code}/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | — / `.claude/commands` | env `KIMI_API_KEY`, `MOONSHOT_API_KEY`, files `credentials.json`, `config.toml` / `kimi login` |
+
 **Screen facts**
 
-The composer glyph and layout are observed per CLI: agy `>`, claude `❯`, copilot `❯`, codex `›`, gemini `>`, kimi `>`. agy's is a bare `>` between two horizontal rules, observed in tmux on 1.5.28 signed in. opencode and pi draw bare bordered inputs with no prompt glyph, so they leave `composer` unset and describe their input geometry in `layouts`. agy's first-run trust and terms screens are onboarding screens, not walls over a drawn composer, so agy sets no wall. claude carries a `{kind: login, text: "Not logged in · Run /login"}` wall.
+The composer glyph and layout are observed per CLI: agy `>`, claude `❯`, copilot `❯`, codex `›`, kimi `>`. agy's is a bare `>` between two horizontal rules, observed in tmux on 1.5.28 signed in. opencode and pi draw bare bordered inputs with no prompt glyph, so they leave `composer` unset and describe their input geometry in `layouts`. agy's first-run trust and terms screens are onboarding screens, not walls over a drawn composer, so agy sets no wall. claude carries a `{kind: login, text: "Not logged in · Run /login"}` wall.
 
 | CLI | `layouts` | `dialogs` | `paste_chips` | Other |
 |-----|-----------|-----------|---------------|-------|
 | claude | `divider` (`❯`, indent 2, margin 2), `glyph` (`❯`) | `Trust this project?` | `\[Pastedtext#\d+(?:\+\d+lines?\|\d+chars?)?\]` | image chip `\[Image#\d+\]` |
 | codex | `divider` (`›`, indent 2, margin 3), `codex` (`›`, indent 2, margin 2) | `Confirm folder trust` | `\[PastedContent\d+chars?\](?:#\d+)?` | popup `Press enter to insert` |
-| gemini | `divider` (`>`, indent 2, margin 2), `side-border` (`>`) | `Welcome back! You are currently not signed in.`, `Trust this project?` | `\[PastedText:\d+(?:chars?\|lines?)(?:#\d+)?\]` | — |
 | kimi | `box` (`>`, indent 3, margin 5, `dim_border_keeps_text`) | — | `\[paste#\d+chars?\]` | — |
 | opencode | `opencode` (indent 2, margin 5, `placeholder_rgb: [128,128,128]`) | — | `\[Pasted~\d+lines?\]` | — |
 | pi | `divider` (margin 1, `status_top`, `scroll_borders`) | — | `\[paste#\d+(?:\+\d+lines?\|chars?)\]` | — |
@@ -341,16 +382,15 @@ The composer glyph and layout are observed per CLI: agy `>`, claude `❯`, copil
 
 | CLI | `verified` |
 |-----|-----------|
-| claude | `2.1.332` |
-| codex | `0.174.0` |
-| copilot | `1.0.121` |
-| kimi | `2.9.0` |
-| opencode | `2.4.4` |
-| pi | `1.9.0` |
-| agy | `1.5.28` |
-| gemini | `0.65.0` (unverified — not installed) |
+| claude | `2.1.352` |
+| codex | `0.179.0` |
+| copilot | `1.0.129` |
+| kimi | `2.10.1` |
+| opencode | `2.5.1` |
+| pi | `1.10.0` |
+| agy | `1.6.1` |
 
-The launch flags cite the `clis.<name>` keys in fab 2.31.1 `defaults.yaml` and were re-checked against the versions above. gemini's facts come from hexokit `f39ba09d` and Gemini CLI's documented flags and are marked unverified. Where a flag had changed, the shipped launch behavior was kept and the check reported rather than silently altered.
+The launch flags cite the `clis.<name>` keys in fab 2.31.1 `defaults.yaml` and were re-checked against the installed CLIs at the versions above. Where a flag had changed, the shipped launch behavior was kept and the check reported rather than silently altered.
 
 A shipped definition that fails to parse or validate is a build defect and fails the load.
 
@@ -475,3 +515,9 @@ A CLI whose only definition is invalid is unknown: resolving it exits 1 with `un
 **Why**: One fact held once cannot drift between the capability flag a caller reads and the argv the launcher appends.
 **Rejected**: Trusting the written flag, so a stale `resume: false` would hide a working resume, and dropping the key entirely, which would break user files that still write it.
 *Introduced by*: 261205-xj3j-agent-cli-chats-resume-fork
+
+### Auth check evaluation order (`env` → `files` → `argv`)
+**Decision**: Evaluate `auth.check` in fast-first order: non-empty env var (`env`), then regular file with size > 0 via `os.Stat` (`file`), then exit-code-only subprocess with 3 s timeout and `io.Discard` (`argv`).
+**Why**: Env and `os.Stat` checks are sub-millisecond, zero-subprocess, and non-secret; `argv` serves as fallback for OS-keychain or non-file credential stores without penalizing common file/env setups.
+**Rejected**: Running `argv` unconditionally first (adds 100–600 ms per CLI even when env or credential file is already present) or reading JSON inside credential files (violates Constitution VII).
+*Introduced by*: 261219-v0ix-retire-gemini-cli-facts-auth

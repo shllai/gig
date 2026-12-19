@@ -167,13 +167,13 @@ func TestSkillsDirs_SuggestsOnlyForAnUnknownName(t *testing.T) {
 
 func TestSkillsDirs_NamedCLIAndErrors(t *testing.T) {
 	_, o := skillsRig(t)
-	// gemini is not installed here, but naming it is an explicit ask.
-	env, r := skillsJSON(t, o, "gemini")
+	// opencode is not installed here, but naming it is an explicit ask.
+	env, r := skillsJSON(t, o, "opencode")
 	if r.exit != 0 || r.stderr != "" {
-		t.Fatalf("named uninstalled gemini: exit %d, stderr %q", r.exit, r.stderr)
+		t.Fatalf("named uninstalled opencode: exit %d, stderr %q", r.exit, r.stderr)
 	}
-	if row := skillsRowOf(t, env, "gemini"); row == nil || len(row.Dirs) == 0 || len(row.Project) == 0 {
-		t.Errorf("gemini row = %+v, want its skills directories", row)
+	if row := skillsRowOf(t, env, "opencode"); row == nil || len(row.Dirs) == 0 || len(row.Project) == 0 {
+		t.Errorf("opencode row = %+v, want its skills directories", row)
 	}
 
 	env, r = skillsJSON(t, o, "nosuch")
@@ -305,7 +305,7 @@ func TestSkills_ScreenInvalidFilesAreSkippedWithTheFieldNamed(t *testing.T) {
 
 func TestSkillsDirs_CompletesCLINames(t *testing.T) {
 	_, o := skillsRig(t)
-	checkCompletion(t, o, []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "opencode", "pi"}, ":4", "skills", "dirs", "")
+	checkCompletion(t, o, []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}, ":4", "skills", "dirs", "")
 	checkCompletion(t, o, []string{"codex", "copilot"}, ":4", "skills", "dirs", "co")
 }
 

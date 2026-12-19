@@ -2,6 +2,18 @@
 # This definition ships no model, so kimi uses the user's default_model.
 # Chats: kimi 2.9.0 (--session); kimi fork takes no start options, so no chat.fork.
 description: "Kimi CLI; uses your default_model unless a preset names a model"
+meta:
+  display_name: "Kimi Code CLI"
+  homepage: "https://moonshotai.github.io/kimi-code/"
+  icon: "kimi"
+home:
+  env: KIMI_CODE_HOME
+  default: "~/.kimi-code"
+instructions:
+  user: ["${KIMI_CODE_HOME:-~/.kimi-code}/AGENTS.md"]
+  project: [AGENTS.md, CLAUDE.md]
+commands:
+  project: [.claude/commands]
 start: [kimi, --auto, -m, "{model}"]
 run: [kimi, -m, "{model}"]
 prompt: "flag:-p"
@@ -26,7 +38,7 @@ chat:
   locate: { reader: kimi }
   export: { reader: kimi }
   resume: ["--session", "{id}"]
-verified: "2.9.0"
+verified: "2.10.1"
 # Events: kimi 2.9.0 [[hooks]] tables in config.toml. Only event/matcher/command
 # are emitted (an unknown key makes the whole config invalid). SessionStart
 # sources are startup|resume|clear, so there is no mid-turn source.
@@ -43,3 +55,8 @@ events:
     session_end:   [{ event: SessionEnd }]
   payload: { chat_field: session_id }
   note: "Kimi reads hooks at session start: start a new session to pick them up."
+auth:
+  check:
+    files: ["${KIMI_CODE_HOME:-~/.kimi-code}/credentials.json", "${KIMI_CODE_HOME:-~/.kimi-code}/config.toml"]
+    env: ["KIMI_API_KEY", "MOONSHOT_API_KEY"]
+  login: ["kimi", "login"]

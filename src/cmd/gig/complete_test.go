@@ -42,17 +42,17 @@ func checkCompletionStderr(t *testing.T, r result) {
 	}
 }
 
-var completionRootCommands = []string{"alias", "chat", "clis", "completion", "doctor", "events", "help", "hook", "models", "preset", "role", "run", "skill", "skills", "start", "switch", "update", "who"}
+var completionRootCommands = []string{"alias", "auth", "chat", "clis", "completion", "doctor", "events", "help", "hook", "models", "preset", "role", "run", "skill", "skills", "start", "switch", "update", "who"}
 
 func TestComplete_ChatReferencesAndCLIs(t *testing.T) {
 	o := opts{env: isolatedPATH(t)}
 	// The positional chat argument offers <cli>: for CLIs with a locator, with
 	// no space so the id follows the colon immediately.
-	checkCompletion(t, o, []string{"agy:", "claude:", "codex:", "copilot:", "gemini:", "kimi:", "opencode:", "pi:"}, ":6", "chat", "path", "")
+	checkCompletion(t, o, []string{"agy:", "claude:", "codex:", "copilot:", "kimi:", "opencode:", "pi:"}, ":6", "chat", "path", "")
 	// Only the reference position completes; later words complete nothing.
 	checkCompletion(t, o, nil, ":4", "chat", "path", "claude:"+claudeID, "")
 	// --cli completes every CLI name, locator or not.
-	checkCompletion(t, o, []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "opencode", "pi"}, ":4", "chat", "ls", "--cli", "")
+	checkCompletion(t, o, []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}, ":4", "chat", "ls", "--cli", "")
 }
 
 func TestComplete_Switch(t *testing.T) {
@@ -80,7 +80,7 @@ func TestComplete_Switch(t *testing.T) {
 	checkCompletion(t, o, []string{"antigravity", "claude", "claude-codex-kimi", "codex", "opencode-muse", "pi-gemini"}, ":4", "switch", "--preset", "")
 	checkCompletion(t, o, []string{"antigravity", "claude", "claude-codex-kimi", "codex", "opencode-muse", "pi-gemini"}, ":4", "switch", "-p", "")
 	checkCompletion(t, o, shippedRoleNames, ":4", "switch", "--role", "")
-	checkCompletion(t, o, []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "opencode", "pi"}, ":4", "switch", "--cli", "")
+	checkCompletion(t, o, []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}, ":4", "switch", "--cli", "")
 	checkCompletion(t, o, []string{"auto", "canonical", "native", "prompt"}, ":4", "switch", "--mode", "")
 	checkCompletion(t, o, []string{"low", "medium", "high", "xhigh"}, ":4", "switch", "-c", "codex", "-e", "")
 	checkCompletion(t, o, []string{"gpt-5.6-luna", "gpt-5.6-sol", "gpt-6.3-astra"}, ":4", "switch", "-c", "codex", "-m", "")
@@ -141,7 +141,7 @@ func TestComplete_Positions(t *testing.T) {
 	roles := append(slices.Clone(shippedRoleNames), "models", "triage")
 	allPresets := []string{"antigravity", "claude", "claude-codex-kimi", "codex", "mine", "opencode-muse", "pi-gemini", "repo-one"}
 	userPresets := []string{"mine"}
-	clis := []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "mycli", "opencode", "pi"}
+	clis := []string{"agy", "claude", "codex", "copilot", "kimi", "mycli", "opencode", "pi"}
 	fields := []string{"description", "extends"}
 	for _, role := range roles {
 		fields = append(fields, role+".cli", role+".model", role+".effort")
@@ -295,7 +295,7 @@ func TestComplete_OtherPositions(t *testing.T) {
 func TestComplete_RoleShorthand(t *testing.T) {
 	m := newModelsEnv(t)
 	o := m.opts("PATH=" + m.tools)
-	clis := []string{"agy", "claude", "codex", "copilot", "gemini", "kimi", "opencode", "pi"}
+	clis := []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}
 	checkCompletion(t, o, clis, ":4", "review", "-c", "")
 	checkCompletion(t, o, nil, ":4", "review", "")
 	checkCompletion(t, o, []string{"review"}, ":4", "rev")

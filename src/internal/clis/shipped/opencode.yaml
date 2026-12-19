@@ -4,6 +4,19 @@
 # model's #variant; the prompt is a positional argument.
 # comm observed: opencode.
 description: "OpenCode; uses its default model unless a preset names one"
+meta:
+  display_name: "OpenCode"
+  homepage: "https://opencode.ai"
+  icon: "opencode"
+home:
+  env: OPENCODE_CONFIG_DIR
+  default: "~/.config/opencode"
+instructions:
+  user: ["${XDG_CONFIG_HOME:-~/.config}/opencode/AGENTS.md"]
+  project: [AGENTS.md, CLAUDE.md]
+commands:
+  dirs: ["${XDG_CONFIG_HOME:-~/.config}/opencode/commands"]
+  project: [.opencode/commands]
 start: [opencode, --auto, -m, "{model}"]
 run: [opencode, run, --auto, -m, "{model}"]
 prompt: argument
@@ -29,7 +42,7 @@ chat:
   export: { reader: opencode }
   resume: ["--session", "{id}"]
 start_prompt: "flag:--prompt"
-verified: "2.4.4"
+verified: "2.5.1"
 # Events: OpenCode 2.4.4 has no declarative command hooks; gig writes a plugin
 # (export default { id, setup(ctx) }) that subscribes with ctx.event.subscribe.
 # Child/subagent sessions are ignored (the root-session rule).
@@ -43,3 +56,9 @@ events:
     idle:          [{ event: session.idle }]
   payload: { chat_field: session_id }
   note: "OpenCode loads plugins at startup: restart running sessions to pick it up."
+auth:
+  check:
+    files: ["${XDG_DATA_HOME:-~/.local/share}/opencode/auth.json", "${XDG_CONFIG_HOME:-~/.config}/opencode/openrouter.key"]
+    env: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"]
+    argv: ["opencode", "auth", "list"]
+  login: ["opencode", "auth", "login"]

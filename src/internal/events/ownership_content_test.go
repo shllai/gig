@@ -16,7 +16,7 @@ import (
 // the entry's own content, so a CLI rewrite — comments dropped, entries
 // reordered — must leave present/current/install/remove working.
 //
-// It runs the shipped CLI definitions (claude, codex, gemini, agy, copilot,
+// It runs the shipped CLI definitions (claude, codex, agy, copilot,
 // kimi) through clis.Load, not one synthetic definition per reader. The
 // whole-file JS installers (opencode-plugin, pi-extension) are exempt from the
 // comment-stripping half: they write a file only gig writes, whose first-line
@@ -29,7 +29,7 @@ func TestOwnershipSurvivesACLIRewrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv := []string{"true", "{moment}"}
-	for _, name := range []string{"claude", "codex", "gemini", "agy", "copilot", "kimi"} {
+	for _, name := range []string{"claude", "codex", "agy", "copilot", "kimi"} {
 		t.Run(name, func(t *testing.T) {
 			base, err := set.Lookup(name)
 			if err != nil {

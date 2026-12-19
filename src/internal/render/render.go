@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/sahil87/gig/internal/aliases"
+	"github.com/sahil87/gig/internal/auth"
 	"github.com/sahil87/gig/internal/chats"
 	"github.com/sahil87/gig/internal/clis"
 	"github.com/sahil87/gig/internal/config"
@@ -769,4 +770,28 @@ func ModelSummary(lines []ModelSummaryLine) string {
 		rows[i] = []string{l.CLI, strconv.Itoa(l.Models), EscapeCell(orDash(l.Default)), l.Source}
 	}
 	return columns([]string{"CLI", "MODELS", "DEFAULT", "SOURCE"}, rows)
+}
+
+// AuthStatus renders `gig auth status` as aligned CLI / INSTALLED / STATUS /
+// METHOD / LOGIN columns under a header row.
+func AuthStatus(rows []auth.Result) string {
+	table := make([][]string, len(rows))
+	for i, r := range rows {
+		installed := "no"
+		if r.Installed {
+			installed = "yes"
+		}
+		login := emptyValue
+		if len(r.Login) > 0 {
+			login = QuoteArgv(r.Login)
+		}
+		table[i] = []string{
+			EscapeCell(r.CLI),
+			installed,
+			EscapeCell(r.Status),
+			EscapeCell(orDash(r.Method)),
+			EscapeCell(login),
+		}
+	}
+	return columns([]string{"CLI", "INSTALLED", "STATUS", "METHOD", "LOGIN"}, table)
 }

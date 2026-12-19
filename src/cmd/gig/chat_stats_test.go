@@ -103,6 +103,7 @@ func statsOpts(t *testing.T, home string, env ...string) opts {
 
 func TestChatStats_AllEightCLIs(t *testing.T) {
 	home := t.TempDir()
+	writeUserGemini(t, home)
 	stateHome := filepath.Join(home, "state")
 	writeModelCache(t, stateHome, "kimi", "kimi", `[{"id":"kimi-for-coding","label":"","efforts":[],"default":false,"source":"tool","context_window":300000}]`)
 

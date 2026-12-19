@@ -175,6 +175,39 @@ func writeCLI(t *testing.T, home, name, body string) string {
 	return path
 }
 
+// writeUserGemini writes a user-supplied gemini.yaml under <home>/.config/gig/clis/
+// for tests exercising gemini-specific reader/events behavior after retiring the
+// shipped definition.
+func writeUserGemini(t *testing.T, home string) string {
+	t.Helper()
+	return writeCLI(t, home, "gemini", `description: "Gemini CLI; uses its default model unless a preset names one"
+start: [gemini, --yolo, -m, "{model}"]
+run: [gemini, --yolo, -m, "{model}"]
+prompt: "flag:-p"
+can: { run: true, native: false }
+skill_prefix: "/"
+process: { binary: gemini, host: node }
+skills:
+  dirs: ["~/.gemini/skills", "~/.agents/skills"]
+  project: [.gemini/skills, .agents/skills]
+chat:
+  id: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  locate: { reader: gemini }
+events:
+  installer: { reader: nested-json }
+  path: "~/.gemini/settings.json"
+  moments:
+    session_start: [{ event: SessionStart }]
+    turn_start:    [{ event: BeforeAgent }]
+    tool_start:    [{ event: BeforeTool }]
+    tool_end:      [{ event: AfterTool }]
+    waiting:       [{ event: Notification, matcher: ToolPermission }]
+    idle:          [{ event: AfterAgent }]
+    session_end:   [{ event: SessionEnd }]
+  payload: { chat_field: session_id }
+`)
+}
+
 // writeFile writes body to path, creating parent directories, and returns path.
 func writeFile(t *testing.T, path, body string) string {
 	t.Helper()

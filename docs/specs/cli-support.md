@@ -34,9 +34,9 @@ output (Constitution II).
 | 6 | **Process & Version Identity** | `process` (`binary`, `comm`, `host`, `version`), `verified` (`gig clis`, `gig doctor`) | Shipped |
 | 7 | **Skills Integration** | `skills` (`dirs`, `project`), `skill_prefix` (`gig skills dirs`) | Shipped |
 | 8 | **Screen / TUI Probing** | `screen` (`composer`, `layouts`, `dialogs`, `walls`, `paste_chips`, `image_chips`, `popups`) | Shipped |
-| 9 | **UI & Provenance Metadata** | `meta` (`display_name`, `homepage`, `icon`) | Planned *(G1)* |
-| 10 | **Config Home & Auth Readiness** | `home` (`env`, `default`), `auth` (`check`, `login`) (`gig auth status`, `gig doctor`) | Planned *(G1)* |
-| 11 | **Instructions & Custom Commands** | `instructions` (`user`, `project`), `commands` (`dirs`, `project`) | Planned *(G1)* |
+| 9 | **UI & Provenance Metadata** | `meta` (`display_name`, `homepage`, `icon`) | Shipped |
+| 10 | **Config Home & Auth Readiness** | `home` (`env`, `default`), `auth` (`check`, `login`) (`gig auth status`, `gig doctor`) | Shipped |
+| 11 | **Instructions & Custom Commands** | `instructions` (`user`, `project`), `commands` (`dirs`, `project`) | Shipped |
 | 12 | **Approval / Permission Modes** | `approval` (`bypass`, `ask`, `plan`), `--approval` flag on `who`/`start`/`run` | Planned *(G2)* |
 | 13 | **Install & Upgrade** | `install` (`methods`, `acp_adapter`) (`gig clis install\|upgrade`) | Planned *(G3)* |
 | 14 | **MCP Configuration** | `mcp` (`path`, `project`, `format`, `key`) (`gig mcp ls\|status\|install\|rm`) | Planned *(G4)* |
@@ -65,13 +65,13 @@ Legend: `✓` supported and verified · `—` not supported / not applicable · 
 
 | CLI | Events (core 7) | Process | Skills | Screen | Verified |
 |---|---|---|---|---|---|
-| `claude` | ✓ | ✓ | ✓ | ✓ | 2.1.332 |
-| `codex` | ✓ | ✓ | ✓ | ✓ | 0.174.0 |
-| `pi` | ✓ | ✓ | ✓ | ✓ | 1.9.0 |
-| `agy` | ✓ *(5 of 7)* | ✓ | ✓ | ✓ | 1.5.28 |
-| `copilot` | ✓ | ✓ | ✓ | ✓ | 1.0.121 |
-| `opencode` | ✓ *(4 of 7)* | ✓ | ✓ | ✓ | 2.4.4 |
-| `kimi` | ✓ | ✓ | ✓ | ✓ | 2.9.0 |
+| `claude` | ✓ | ✓ | ✓ | ✓ | 2.1.352 |
+| `codex` | ✓ | ✓ | ✓ | ✓ | 0.179.0 |
+| `pi` | ✓ | ✓ | ✓ | ✓ | 1.10.0 |
+| `agy` | ✓ *(5 of 7)* | ✓ | ✓ | ✓ | 1.6.1 |
+| `copilot` | ✓ | ✓ | ✓ | ✓ | 1.0.129 |
+| `opencode` | ✓ *(4 of 7)* | ✓ | ✓ | ✓ | 2.5.1 |
+| `kimi` | ✓ | ✓ | ✓ | ✓ | 2.10.1 |
 
 ### Planned Expansion (Axes 9–16)
 
@@ -80,10 +80,10 @@ Legend: `✓` supported and verified · `—` not supported / not applicable · 
 
 | CLI | Meta / Home / Auth (G1) | Instructions / Cmds (G1) | Approval Modes (G2) | Extended Events (G2) | Install / Upgrade (G3) | MCP (G4) | ACP / `--stream` (G5) | Cumulative Stats (G6) |
 |---|---|---|---|---|---|---|---|---|
-| `claude` | planned | planned | planned | planned | planned | planned | planned *(adapter)* | planned |
-| `codex` | planned | planned | planned | planned *(auto `config.toml`)* | planned | planned | planned *(adapter)* | planned |
-| `pi` | planned | planned | planned | planned | planned | planned | planned *(adapter)* | planned |
-| `agy` | planned | planned | planned | planned | planned | planned | planned *(native)* | planned |
-| `copilot` | planned | planned | planned | planned | planned | planned | planned *(native)* | planned |
-| `opencode` | planned | planned | planned | planned | planned | planned | planned *(native)* | planned |
-| `kimi` | planned | planned | planned | planned | planned | planned | planned *(native)* | planned |
+| `claude` | ✓ | ✓ | planned | planned | planned | planned | planned *(adapter)* | planned |
+| `codex` | ✓ | ✓ | planned | planned *(auto `config.toml`)* | planned | planned | planned *(adapter)* | planned |
+| `pi` | ✓ | ✓ | planned | planned | planned | planned | planned *(adapter)* | planned |
+| `agy` | ✓ | ✓ | planned | planned | planned | planned | planned *(native)* | planned |
+| `copilot` | ✓ | ✓ *(instructions only; omits `commands`)* | planned | planned | planned | planned | planned *(native)* | planned |
+| `opencode` | ✓ | ✓ | planned | planned | planned | planned | planned *(native)* | planned |
+| `kimi` | ✓ | ✓ | planned | planned | planned | planned | planned *(native)* | planned |

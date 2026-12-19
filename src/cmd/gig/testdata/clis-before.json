@@ -86,20 +86,6 @@
       "installed": false
     },
     {
-      "name": "gemini",
-      "source": "shipped",
-      "description": "Gemini CLI; uses its default model unless a preset names one",
-      "can": {
-        "run": true,
-        "resume": false,
-        "fork": false,
-        "export": false,
-        "import": false,
-        "native": false
-      },
-      "installed": false
-    },
-    {
       "name": "kimi",
       "source": "shipped",
       "description": "Kimi CLI; uses your default_model unless a preset names a model",
