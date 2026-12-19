@@ -70,3 +70,11 @@ auth:
     files: ["${KIMI_CODE_HOME:-~/.kimi-code}/credentials.json", "${KIMI_CODE_HOME:-~/.kimi-code}/config.toml"]
     env: ["KIMI_API_KEY", "MOONSHOT_API_KEY"]
   login: ["kimi", "login"]
+install:
+  methods:
+    - manager: brew
+      install: ["brew", "install", "kimi-code"]
+      upgrade: ["brew", "upgrade", "kimi-code"]
+    - manager: npm
+      install: ["npm", "install", "-g", "@moonshot-ai/kimi-code"]
+      upgrade: ["npm", "install", "-g", "@moonshot-ai/kimi-code@latest"]

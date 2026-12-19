@@ -102,3 +102,8 @@ auth:
     env: ["GOOGLE_APPLICATION_CREDENTIALS", "GEMINI_API_KEY"]
     argv: ["agy", "login", "--status"]
   login: ["agy", "login"]
+install:
+  methods:
+    - manager: brew
+      install: ["brew", "install", "--cask", "antigravity-cli"]
+      upgrade: ["brew", "upgrade", "--cask", "antigravity-cli"]

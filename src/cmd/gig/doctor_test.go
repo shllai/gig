@@ -1109,3 +1109,65 @@ func TestDoctor_AuthChecks(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctor_InstallAndUpgradeHints(t *testing.T) {
+	// claude (unused under codex preset) and codex (used) are missing -> warn and fail install hints.
+	// pi is installed at newer version (9.9.9 > 1.10.0), agy at equal (1.6.1 == 1.6.1), kimi at older (0.0.1 < 2.10.1).
+	f := doctorAgents(t, "claude", "codex")
+	fakeVersion(t, f.bin, "agy", `printf 'agy 1.6.1\n'`)
+	fakeVersion(t, f.bin, "pi", `printf 'pi 9.9.9\n'`)
+
+	// User CLIs: noinstall (missing, no install block), upgradeonly (missing, no install argv),
+	// customold (installed at 0.5.0 < 1.0.0, install-only method without upgrade).
+	writeCLI(t, f.home, "noinstall", "description: no install\nstart: [noinstall]\n")
+	writeCLI(t, f.home, "upgradeonly", "description: upgrade only\nstart: [upgradeonly]\ninstall: { methods: [{ manager: brew, upgrade: [brew, upgrade, upgradeonly] }] }\n")
+	fakeVersion(t, f.bin, "customold", `printf '0.5.0\n'`)
+	writeCLI(t, f.home, "customold", "description: custom old\nstart: [customold]\nprocess: { binary: customold }\nverified: \"1.0.0\"\ninstall: { methods: [{ manager: brew, install: [brew, install, customold] }] }\n")
+
+	writeConfig(t, f.home, "preset: codex\n")
+	o := f.opts(
+		"PATH="+f.bin,
+		"OPENAI_API_KEY=", "ANTHROPIC_API_KEY=",
+		"GOOGLE_APPLICATION_CREDENTIALS=", "GEMINI_API_KEY=",
+		"COPILOT_GITHUB_TOKEN=", "GH_TOKEN=", "GITHUB_TOKEN=",
+		"KIMI_API_KEY=", "MOONSHOT_API_KEY=", "OPENROUTER_API_KEY=",
+	)
+
+	report := doctorJSON(t, o, 1)
+	requireDoctorCheck(t, report, "cli:claude", "warn", "; run gig clis install claude")
+	requireDoctorCheck(t, report, "cli:codex", "fail", "; run gig clis install codex")
+	requireDoctorCheck(t, report, "version:kimi", "ok", "0.0.1 (verified 2.10.1); run gig clis upgrade kimi")
+
+	for _, c := range report.Checks {
+		switch c.Name {
+		case "cli:noinstall", "cli:upgradeonly":
+			if strings.Contains(c.Detail, "run gig clis install") {
+				t.Errorf("%s should not get an install hint: %+v", c.Name, c)
+			}
+		case "version:agy":
+			if c.Status != "ok" || c.Detail != "1.6.1 (verified 1.6.1)" {
+				t.Errorf("version:agy = %+v, want equal version with no hint", c)
+			}
+		case "version:pi":
+			if c.Status != "warn" || strings.Contains(c.Detail, "run gig clis upgrade") {
+				t.Errorf("version:pi = %+v, want warn with no hint", c)
+			}
+		case "version:customold":
+			if c.Status != "ok" || c.Detail != "0.5.0 (verified 1.0.0)" {
+				t.Errorf("version:customold = %+v, want ok with no hint", c)
+			}
+		}
+	}
+
+	human := doctorResult(t, o, 1)
+	if !strings.Contains(human.stdout, "; run gig clis install claude") ||
+		!strings.Contains(human.stdout, "; run gig clis install codex") ||
+		!strings.Contains(human.stdout, "; run gig clis upgrade kimi") {
+		t.Errorf("human doctor missing hints:\n%s", human.stdout)
+	}
+
+	help := run(t, "doctor", "--help").stdout
+	if !strings.Contains(help, "gig clis install") || !strings.Contains(help, "gig clis upgrade") {
+		t.Errorf("doctor --help lacks install/upgrade hints:\n%s", help)
+	}
+}

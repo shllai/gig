@@ -84,3 +84,20 @@ auth:
     env: ["OPENAI_API_KEY"]
     argv: ["codex", "login", "status"]
   login: ["codex", "login"]
+install:
+  methods:
+    - manager: brew
+      install: ["brew", "install", "--cask", "codex"]
+      upgrade: ["brew", "upgrade", "--cask", "codex"]
+    - manager: npm
+      install: ["npm", "install", "-g", "@openai/codex"]
+      upgrade: ["npm", "install", "-g", "@openai/codex@latest"]
+  acp_adapter:
+    binary: codex-acp
+    methods:
+      - manager: brew
+        install: ["brew", "install", "codex-acp"]
+        upgrade: ["brew", "upgrade", "codex-acp"]
+      - manager: npm
+        install: ["npm", "install", "-g", "@agentclientprotocol/codex-acp"]
+        upgrade: ["npm", "install", "-g", "@agentclientprotocol/codex-acp@latest"]

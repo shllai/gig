@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -70,10 +71,24 @@ func versionCheck(def *clis.Definition, startBinary string) Check {
 	if reason != "" {
 		return Check{name, Warn, fmt.Sprintf("could not read a version from %q: %s", strings.Join(argv, " "), reason)}
 	}
-	if compareVersions(installed, def.Verified) > 0 {
+	cmp := compareVersions(installed, def.Verified)
+	if cmp > 0 {
 		return Check{name, Warn, fmt.Sprintf("%s, newer than the verified %s", installed, def.Verified)}
 	}
-	return Check{name, OK, fmt.Sprintf("%s (verified %s)", installed, def.Verified)}
+	detail := fmt.Sprintf("%s (verified %s)", installed, def.Verified)
+	if cmp < 0 && hasUpgradeMethods(def) {
+		detail += "; run gig clis upgrade " + def.Name
+	}
+	return Check{name, OK, detail}
+}
+
+func hasUpgradeMethods(def *clis.Definition) bool {
+	if def.Install == nil {
+		return false
+	}
+	return slices.ContainsFunc(def.Install.Methods, func(m clis.InstallMethod) bool {
+		return len(m.Upgrade) > 0
+	})
 }
 
 // probeVersion runs argv directly, with no shell and stdin /dev/null, in its

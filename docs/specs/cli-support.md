@@ -38,7 +38,7 @@ output (Constitution II).
 | 10 | **Config Home & Auth Readiness** | `home` (`env`, `default`), `auth` (`check`, `login`) (`gig auth status`, `gig doctor`) | Shipped |
 | 11 | **Instructions & Custom Commands** | `instructions` (`user`, `project`), `commands` (`dirs`, `project`) | Shipped |
 | 12 | **Approval / Permission Modes** | `approval` (`bypass`, `ask`, `plan`), `--approval` flag on `who`/`start`/`run` | Shipped |
-| 13 | **Install & Upgrade** | `install` (`methods`, `acp_adapter`) (`gig clis install\|upgrade`) | Planned *(G3)* |
+| 13 | **Install & Upgrade** | `install` (`methods`, `acp_adapter`) (`gig clis install\|upgrade`) | Shipped |
 | 14 | **MCP Configuration** | `mcp` (`path`, `project`, `format`, `key`) (`gig mcp ls\|status\|install\|rm`) | Planned *(G4)* |
 | 15 | **ACP & Structured Streaming** | `acp` (`argv`, `adapter`), `can.acp`, `discover: { reader: acp }`, `gig run --stream` | Planned *(G5)* |
 | 16 | **Cumulative Stats & Local Quota** | Cumulative session tokens/turns/duration/cost on `gig chat stats`; local non-secret `quota` | Planned *(G6)* |
@@ -80,10 +80,10 @@ Legend: `✓` supported and verified · `—` not supported / not applicable · 
 
 | CLI | Meta / Home / Auth (G1) | Instructions / Cmds (G1) | Approval Modes (G2) | Extended Events (G2) | Install / Upgrade (G3) | MCP (G4) | ACP / `--stream` (G5) | Cumulative Stats (G6) |
 |---|---|---|---|---|---|---|---|---|
-| `claude` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | planned | planned | planned *(adapter)* | planned |
-| `codex` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (10/10 + `disable_env` + auto `config.toml`) | planned | planned | planned *(adapter)* | planned |
-| `pi` | ✓ | ✓ | ✓ (`bypass`) | ✓ (8/10: `compact` + `disable_env`) | planned | planned | planned *(adapter)* | planned |
-| `agy` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | — (`disable_env` only; no compact/subagent hooks) | planned | planned | planned *(native)* | planned |
-| `copilot` | ✓ | ✓ *(instructions only; omits `commands`)* | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | planned | planned | planned *(native)* | planned |
-| `opencode` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (5/10: `compact` + `disable_env`) | planned | planned | planned *(native)* | planned |
-| `kimi` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | planned | planned | planned *(native)* | planned |
+| `claude` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; ACP: npm) | planned | planned *(adapter)* | planned |
+| `codex` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (10/10 + `disable_env` + auto `config.toml`) | ✓ (brew, npm; ACP: brew, npm) | planned | planned *(adapter)* | planned |
+| `pi` | ✓ | ✓ | ✓ (`bypass`) | ✓ (8/10: `compact` + `disable_env`) | ✓ (brew, npm; ACP: npm) | planned | planned *(adapter)* | planned |
+| `agy` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | — (`disable_env` only; no compact/subagent hooks) | ✓ (brew; native ACP) | planned | planned *(native)* | planned |
+| `copilot` | ✓ | ✓ *(instructions only; omits `commands`)* | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; native ACP) | planned | planned *(native)* | planned |
+| `opencode` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (5/10: `compact` + `disable_env`) | ✓ (brew, npm; native ACP) | planned | planned *(native)* | planned |
+| `kimi` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; native ACP) | planned | planned *(native)* | planned |

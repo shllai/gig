@@ -1,0 +1,11 @@
+# Declarative install/upgrade facts, `gig clis install|upgrade`, and `gig doctor` hints on a throwaway rig.
+mkdir -p "$HOME/fakebin" && printf '#!/bin/sh\necho "fake brew: $*"\n' > "$HOME/fakebin/brew" && printf '#!/bin/sh\necho "fake npm: $*"\n' > "$HOME/fakebin/npm" && chmod +x "$HOME/fakebin/brew" "$HOME/fakebin/npm"
+gig clis show claude
+PATH="$HOME/fakebin:$PATH" gig clis install claude --dry-run
+PATH="$HOME/fakebin:$PATH" gig clis install claude --dry-run --json
+PATH="$HOME/fakebin:$PATH" gig clis install claude --method npm --dry-run
+PATH="$HOME/fakebin:$PATH" gig clis install claude --acp --dry-run --json
+PATH="$HOME/fakebin:$PATH" gig clis install agy --acp
+PATH="$HOME/fakebin:$PATH" gig clis install codex
+PATH="$HOME/fakebin:$PATH" gig clis upgrade codex --json
+mkdir -p "$HOME/partialbin" && ln -sf "$(command -v gig)" "$HOME/partialbin/gig" && ln -sf "$(command -v codex)" "$HOME/partialbin/codex" && PATH="$HOME/partialbin:/usr/bin:/bin" gig doctor

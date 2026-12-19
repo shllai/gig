@@ -69,3 +69,11 @@ auth:
     env: ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENROUTER_API_KEY"]
     argv: ["opencode", "auth", "list"]
   login: ["opencode", "auth", "login"]
+install:
+  methods:
+    - manager: brew
+      install: ["brew", "install", "opencode"]
+      upgrade: ["brew", "upgrade", "opencode"]
+    - manager: npm
+      install: ["npm", "install", "-g", "opencode-ai"]
+      upgrade: ["npm", "install", "-g", "opencode-ai@latest"]

@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Agent CLI definitions covering YAML format, the seven shipped CLIs, approval modes, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, meta, home, instructions, commands, auth readiness, model discovery, process, skills, screen patterns, chat facts, lifecycle events, verified versions, extends flattening, user overrides and fail-open validation."
+description: "Agent CLI definitions covering YAML format, the seven shipped CLIs, approval modes, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, meta, home, instructions, commands, auth readiness, install and upgrade methods, model discovery, process, skills, screen patterns, chat facts, lifecycle events, verified versions, extends flattening, user overrides and fail-open validation."
 ---
 # Agent CLI Definitions
 
@@ -8,12 +8,12 @@ description: "Agent CLI definitions covering YAML format, the seven shipped CLIs
 
 ## Overview
 
-What gig knows about an agent CLI — how to start it, how it takes a model and an effort level, its display metadata, canonical config home, instruction and custom command paths, non-secret auth readiness and login command, the process it runs as, where it loads skills from, what its screen shows, where its chats live and how to resume or fork one, how it reports lifecycle events, and the version those facts were checked against — is data (Constitution V). One YAML file describes one CLI. Seven definitions ship embedded in the binary (`src/internal/clis/shipped/*.yaml`, `go:embed`); users add or replace definitions in `~/.config/gig/clis/<name>.yaml`. Loading, validation and flattening live in `src/internal/clis`. The resolver that consumes definitions is in [roles-and-resolver](/resolution/roles-and-resolver.md); the chat readers selected by `chat` are in [chats](/resolution/chats.md); the commands that show them, including `gig skills dirs` and `gig auth status`, are in [commands](/cli/commands.md). How a definition's `discover` key is used to list models is in [model-discovery](/resolution/model-discovery.md); how `events` is installed and inspected is in [lifecycle-events](/resolution/lifecycle-events.md).
+What gig knows about an agent CLI — how to start it, how it takes a model and an effort level, its display metadata, canonical config home, instruction and custom command paths, non-secret auth readiness and login command, declarative install and upgrade methods (including separate ACP adapters), the process it runs as, where it loads skills from, what its screen shows, where its chats live and how to resume or fork one, how it reports lifecycle events, and the version those facts were checked against — is data (Constitution V). One YAML file describes one CLI. Seven definitions ship embedded in the binary (`src/internal/clis/shipped/*.yaml`, `go:embed`); users add or replace definitions in `~/.config/gig/clis/<name>.yaml`. Loading, validation and flattening live in `src/internal/clis`. The resolver that consumes definitions is in [roles-and-resolver](/resolution/roles-and-resolver.md); the chat readers selected by `chat` are in [chats](/resolution/chats.md); the commands that show them, including `gig skills dirs`, `gig auth status` and `gig clis install|upgrade`, are in [commands](/cli/commands.md). How a definition's `discover` key is used to list models is in [model-discovery](/resolution/model-discovery.md); how `events` is installed and inspected is in [lifecycle-events](/resolution/lifecycle-events.md).
 
 ## Requirements
 
 ### Requirement: File format
-A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `approval`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `auth` and `verified`. Unknown top-level keys are a validation error (strict decode).
+A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `approval`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `auth`, `install` and `verified`. Unknown top-level keys are a validation error (strict decode).
 
 | Key | Meaning |
 |-----|---------|
@@ -39,6 +39,7 @@ A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, 
 | `start_prompt` | How a start command takes an opening prompt: `argument` or `flag:<name>`. Optional |
 | `events` | Lifecycle-event facts: `{installer, path, disable_env?, config_flag?, moments, payload?, reply?, note?}`. Optional |
 | `auth` | Non-secret authentication readiness facts: `{check?: {files?, env?, argv?}, login?}`. Optional |
+| `install` | Declarative package-manager install/upgrade methods for the CLI and optional separate ACP adapter: `{methods?, acp_adapter?}`. Optional |
 | `verified` | The CLI version these facts were last checked against. Optional |
 
 The CLI name is the file stem and SHALL match `^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`; role names under `roles` and the `extends` target follow the same rule.
@@ -241,6 +242,26 @@ Package `src/internal/auth/` evaluates readiness without ever opening or reading
 
 Multi-CLI checks execute concurrently while preserving input slice order. `internal/auth` is never invoked on the resolve path (`who`, `start`, `run`) per Constitution III.
 
+### Requirement: `install`
+`install` is an optional map `{methods?, acp_adapter?}` decoded strictly (`KnownFields(true)`), replaced whole via a deep clone (`cloneInstall`) through `extends`, surfaced in `gig clis show` (human YAML and JSON) and `gig clis --json --full`, and omitted from compact `gig clis --json`:
+
+- Closed package-manager vocabulary (`clis.InstallManagers`): `brew`, `npm`, `uv`, `bun`, `pip`, `cargo`, `script`, `binary`.
+- An empty `install: {}` (neither `methods` nor `acp_adapter`) is a validation error (`install must define methods or acp_adapter`).
+- Each `methods[]` entry `{manager, check?, install?, upgrade?}` SHALL name a manager in `InstallManagers`, appear at most once per `methods` list (duplicates fail naming the field, index, and manager), set at least one of `install` or `upgrade`, and use non-empty command lists with no empty elements and no `{…}` placeholders (`checkArgvCommand` + `checkNonEmpty`) for `check`, `install`, and `upgrade`.
+- When `acp_adapter` (`{binary, methods}`) is set, `binary` SHALL satisfy `validProcessName` (non-empty bare executable name with no `/` or whitespace) and `methods` SHALL be non-empty and satisfy the `methods` rules above.
+
+Package `src/internal/install/` resolves and executes declared methods (`Resolve`, `Execute`) without shell invocation and with zero `net/http` or `crypto/tls` imports:
+
+1. Target selection: `!opts.ACP` selects `install.methods` (`target: "cli"`, `binary` from `process.binary` or `start[0]`); `opts.ACP` selects `install.acp_adapter.methods` (`target: "acp"`, `binary` from `acp_adapter.binary`) or returns an error when `acp_adapter` is unset.
+2. Availability probe: when `check` is set, `exec.LookPath(check[0])` must succeed and `check` runs directly (no shell, `3 * time.Second` timeout, `proc.Isolate`, `cmd.WaitDelay = 100 * time.Millisecond`, `Stdout = io.Discard`, `Stderr = io.Discard`, exit 0 = available). When `check` is omitted, `exec.LookPath(manager)` is probed for `brew`/`npm`/`uv`/`bun`/`pip`/`cargo` and `exec.LookPath(actionArgv[0])` is probed for `script`/`binary`.
+3. Method selection: `--method <mgr>` selects that declared method or errors if undeclared (listing available managers), missing the requested action, or unavailable. Without `--method`, auto-selection picks the first declared method for that action that passes availability, or errors listing the declared managers.
+4. Execution: `Execute` runs `argv` directly via `exec.CommandContext` with no shell and `proc.Isolate`, capturing any `*exec.ExitError` status via `proc.ExitStatus` into `res.ExitCode` with a `nil` Go error so the command layer can emit JSON and propagate the exit code.
+
+#### Scenario: User install override replaces parent and deep-clones
+- **GIVEN** a user definition extending `claude` with its own `install.methods` (`uv` only)
+- **WHEN** `clis.Load` flattens the child
+- **THEN** the child inherits no `acp_adapter` from `claude` and mutating the child's `Install` slices leaves `claude` intact
+
 ### Requirement: `verified`
 `verified` is an optional string matching `^[0-9]+(\.[0-9]+)*$`; an invalid value is a validation error naming `verified`. It records the CLI version the definition's facts were last checked against. Through `extends` the child's non-empty value wins. `gig doctor` compares the installed version against it (see [commands](/cli/commands.md#requirement-gig-doctor)).
 
@@ -270,7 +291,7 @@ A definition MAY extend one parent, resolved by name against the merged shipped 
 - `description`, `prompt` and `skill_prefix` take the child's value when non-empty.
 - Lists (`start`, `run`, `can.effort`) share one rule: absent inherits the parent's list, present replaces it, and an explicitly empty list replaces it with nothing. `run: []` therefore removes the headless form.
 - `discover` is replaced whole: absent inherits the parent's, present replaces it entirely, and `discover: {}` replaces it with no discovery.
-- `process`, `skills`, `screen`, `approval`, `meta`, `home`, `instructions`, `commands` and `auth` follow the same replace-whole rule as `discover`.
+- `process`, `skills`, `screen`, `approval`, `meta`, `home`, `instructions`, `commands`, `auth` and `install` follow the same replace-whole rule as `discover`.
 - `chat` merges per sub-key: `id`, `locate`, `live`, `export`, `import`, `resume` and `fork` each replace the parent's when set. `start_prompt` is a scalar: the child's non-empty value wins.
 - `events` merges per sub-key: `installer`, `path`, `disable_env`, `config_flag`, `reply` and `note` are child-wins when present (including an explicitly empty `disable_env`, `reply` or `note`); `moments` merge per moment (a child's list replaces the parent's for that moment); `payload` merges per field.
 - `verified` takes the child's value when non-empty.
@@ -382,6 +403,18 @@ Claude Code reads only its own directory, not `.agents/skills`. The opencode nam
 | copilot | GitHub Copilot CLI / `copilot` | `COPILOT_HOME` / `~/.copilot` | `${COPILOT_HOME:-~/.copilot}/copilot-instructions.md` / `.github/copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `GEMINI.md` | — (omitted) | env `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, file `config.json` / `copilot login` |
 | opencode | OpenCode / `opencode` | `OPENCODE_CONFIG_DIR` / `~/.config/opencode` | `${XDG_CONFIG_HOME:-~/.config}/opencode/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | `${XDG_CONFIG_HOME:-~/.config}/opencode/commands` / `.opencode/commands` | env `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, files `auth.json`, `openrouter.key`, argv `opencode auth list` / `opencode auth login` |
 | kimi | Kimi Code CLI / `kimi` | `KIMI_CODE_HOME` / `~/.kimi-code` | `${KIMI_CODE_HOME:-~/.kimi-code}/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | — / `.claude/commands` | env `KIMI_API_KEY`, `MOONSHOT_API_KEY`, files `credentials.json`, `config.toml` / `kimi login` |
+
+**Install and ACP adapter facts**
+
+| CLI | CLI `install.methods` (priority order) | `install.acp_adapter` |
+|---|---|---|
+| `claude` | `brew` (`--cask claude-code`), `npm` (`@anthropic-ai/claude-code`) | `claude-agent-acp` via `npm` (`@agentclientprotocol/claude-agent-acp`) |
+| `codex` | `brew` (`--cask codex`), `npm` (`@openai/codex`) | `codex-acp` via `brew` (`codex-acp`), `npm` (`@agentclientprotocol/codex-acp`) |
+| `pi` | `brew` (`pi-coding-agent`), `npm` (`@earendil-works/pi-coding-agent`) | `pi-acp` via `npm` (`pi-acp`) |
+| `agy` | `brew` (`--cask antigravity-cli`) | *(native ACP)* |
+| `copilot` | `brew` (`--cask copilot-cli`), `npm` (`@github/copilot`) | *(native ACP)* |
+| `opencode` | `brew` (`opencode`), `npm` (`opencode-ai`) | *(native ACP)* |
+| `kimi` | `brew` (`kimi-code`), `npm` (`@moonshot-ai/kimi-code`) | *(native ACP)* |
 
 **Screen facts**
 
@@ -546,3 +579,15 @@ A CLI whose only definition is invalid is unknown: resolving it exits 1 with `un
 **Why**: Commands like `claude -p {approval}` have a bare flag immediately before `{approval}`; dropping `-p` when `ask: []` would break headless execution, unlike value-taking flags such as `--model {model}`.
 **Rejected**: Reusing empty-placeholder adjacent-flag dropping for `{approval}`, which would delete `-p` on `claude run --approval ask`.
 *Introduced by*: 261219-tx6s-approval-modes-extended-events
+
+### Direct package-manager argv execution in `internal/install`
+**Decision**: Place target/method resolution and direct no-shell `os/exec` subprocess execution in `src/internal/install/` called by thin Cobra constructors in `src/cmd/gig/clis.go`.
+**Why**: Keeps `src/cmd/gig/` thin per Constitution VIII, mirrors `internal/auth` and `internal/update`, keeps `gig` free of `net/http` and `crypto/tls`, and allows deterministic unit and binary testing with fake package managers on `PATH`.
+**Rejected**: Embedding HTTP downloaders or shell pipelines inside `gig` (violates the no-`net/http` rule and adds shell-injection/quoting risk).
+*Introduced by*: 261219-r1w6-declarative-install-upgrade-facts
+
+### Default manager availability probe fallback for `script` and `binary`
+**Decision**: When `install.methods[].check` is omitted, probe `exec.LookPath(manager)` for standard package managers (`brew`, `npm`, `uv`, `bun`, `pip`, `cargo`) and `exec.LookPath(actionArgv[0])` for `script` and `binary`.
+**Why**: `brew`, `npm`, `uv`, `bun`, `pip`, and `cargo` are executable names on `PATH`, while `script` and `binary` are method categories rather than binary names; falling back to `actionArgv[0]` lets user-defined `script`/`binary` methods work without a redundant `check` field.
+**Rejected**: Looking up literal `"script"` or `"binary"` on `PATH` (always fails unless a redundant `check:` is written).
+*Introduced by*: 261219-r1w6-declarative-install-upgrade-facts

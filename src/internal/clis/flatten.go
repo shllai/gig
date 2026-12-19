@@ -156,6 +156,38 @@ func cloneApproval(a *Approval) *Approval {
 	return &Approval{Default: a.Default, Modes: modes}
 }
 
+func cloneInstall(inst *Install) *Install {
+	if inst == nil {
+		return nil
+	}
+	out := &Install{
+		Methods: cloneInstallMethods(inst.Methods),
+	}
+	if inst.ACPAdapter != nil {
+		out.ACPAdapter = &ACPAdapterInstall{
+			Binary:  inst.ACPAdapter.Binary,
+			Methods: cloneInstallMethods(inst.ACPAdapter.Methods),
+		}
+	}
+	return out
+}
+
+func cloneInstallMethods(methods []InstallMethod) []InstallMethod {
+	if methods == nil {
+		return nil
+	}
+	out := make([]InstallMethod, len(methods))
+	for i, m := range methods {
+		out[i] = InstallMethod{
+			Manager: m.Manager,
+			Check:   slices.Clone(m.Check),
+			Install: slices.Clone(m.Install),
+			Upgrade: slices.Clone(m.Upgrade),
+		}
+	}
+	return out
+}
+
 // chatCapabilities reports whether resume, fork, export and import are set
 // after flattening.
 func chatCapabilities(c *Chat) (resume, fork, export, imp bool) {
@@ -217,6 +249,9 @@ func overlay(d *Definition, can *rawCan, r raw) {
 	}
 	if r.Auth != nil { // absent inherits; present replaces whole
 		d.Auth = r.Auth
+	}
+	if r.Install != nil { // absent inherits; present replaces whole
+		d.Install = cloneInstall(r.Install)
 	}
 	// Lists share one rule: absent (nil) inherits, present, even empty, replaces.
 	if r.Start != nil {
