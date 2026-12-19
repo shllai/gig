@@ -111,3 +111,5 @@ mcp:
   installer: { reader: json-map }
   path: "~/.gemini/config/mcp_config.json"
   key: "mcpServers"
+acp:
+  argv: ["agy", "acp"]

@@ -106,3 +106,6 @@ mcp:
   path: "${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json"
   project: ".pi/mcp.json"
   key: "mcpServers"
+acp:
+  argv: ["pi-acp"]
+  adapter: true

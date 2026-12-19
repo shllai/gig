@@ -41,6 +41,7 @@ type raw struct {
 	Chat         *rawChat             `yaml:"chat"`
 	Events       *rawEvents           `yaml:"events"`
 	MCP          *MCP                 `yaml:"mcp"`
+	ACP          *ACP                 `yaml:"acp"`
 	Auth         *Auth                `yaml:"auth"`
 	Install      *Install             `yaml:"install"`
 	StartPrompt  string               `yaml:"start_prompt"`
@@ -107,6 +108,7 @@ type rawCan struct {
 	Fork     *bool    `yaml:"fork"`
 	Export   *bool    `yaml:"export"`
 	Import   *bool    `yaml:"import"`
+	ACP      *bool    `yaml:"acp"`
 	Native   *bool    `yaml:"native"`
 }
 
@@ -221,6 +223,9 @@ func (r raw) validate() error {
 		return err
 	}
 	if err := checkMCP(r.MCP); err != nil {
+		return err
+	}
+	if err := checkACP(r.ACP); err != nil {
 		return err
 	}
 	if err := checkAuth(r.Auth); err != nil {
@@ -777,6 +782,7 @@ func checkPrompt(p string) error {
 
 // The built-in discovery readers a definition's `discover.reader` may name.
 const (
+	ReaderACP    = "acp"
 	ReaderAgy    = "agy"
 	ReaderClaude = "claude"
 	ReaderCodex  = "codex"
@@ -785,7 +791,7 @@ const (
 )
 
 // Readers lists the known readers, in the order error messages name them.
-var Readers = []string{ReaderAgy, ReaderClaude, ReaderCodex, ReaderKimi, ReaderPi}
+var Readers = []string{ReaderACP, ReaderAgy, ReaderClaude, ReaderCodex, ReaderKimi, ReaderPi}
 
 // checkDiscover validates one `discover` value: exactly one of a known reader
 // or a command, with no placeholders in the command. An empty value (`{}`) is

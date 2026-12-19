@@ -86,3 +86,5 @@ mcp:
   path: "${COPILOT_HOME:-~/.copilot}/mcp-config.json"
   project: ".mcp.json"
   key: "mcpServers"
+acp:
+  argv: ["copilot", "--acp"]

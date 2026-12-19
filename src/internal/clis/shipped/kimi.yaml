@@ -83,3 +83,5 @@ mcp:
   path: "${KIMI_CODE_HOME:-~/.kimi-code}/mcp.json"
   project: ".mcp.json"
   key: "mcpServers"
+acp:
+  argv: ["kimi", "acp"]

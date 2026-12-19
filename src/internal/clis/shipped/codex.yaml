@@ -106,3 +106,6 @@ mcp:
   path: "${CODEX_HOME:-~/.codex}/config.toml"
   project: ".codex/config.toml"
   key: "mcp_servers"
+acp:
+  argv: ["codex-acp"]
+  adapter: true

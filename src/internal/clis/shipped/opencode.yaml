@@ -82,3 +82,5 @@ mcp:
   path: "${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json"
   project: "opencode.json"
   key: "mcp.servers"
+acp:
+  argv: ["opencode", "acp"]
