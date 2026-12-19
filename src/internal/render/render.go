@@ -20,6 +20,7 @@ import (
 	"github.com/sahil87/gig/internal/doctor"
 	"github.com/sahil87/gig/internal/events"
 	"github.com/sahil87/gig/internal/hooks"
+	"github.com/sahil87/gig/internal/install"
 	"github.com/sahil87/gig/internal/presets"
 	"github.com/sahil87/gig/internal/resolve"
 	"github.com/sahil87/gig/internal/roles"
@@ -256,6 +257,12 @@ func CLIList(defs []clis.Summary) string {
 		rows[i] = []string{d.Name, d.Source, installed, d.Description}
 	}
 	return columns([]string{"NAME", "SOURCE", "INSTALLED", "DESCRIPTION"}, rows)
+}
+
+// CLIInstallDryRun renders `gig clis install|upgrade --dry-run` as a
+// shell-quoted command line.
+func CLIInstallDryRun(res install.Result) string {
+	return QuoteArgv(res.Argv) + "\n"
 }
 
 // SkillDirs renders `gig skills dirs` as aligned CLI / SCOPE / DIR columns

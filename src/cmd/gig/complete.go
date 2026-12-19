@@ -167,6 +167,35 @@ func completeCLIs(cmd *cobra.Command, args []string, prefix string) ([]string, c
 	return completeNames(defs.Names(), prefix)
 }
 
+func completeInstallMethod(cmd *cobra.Command, args []string, prefix string) ([]string, cobra.ShellCompDirective) {
+	if len(args) == 0 {
+		return completeNames(clis.InstallManagers, prefix)
+	}
+	defs, err := loadDefinitions()
+	if err != nil {
+		return cobra.NoFileCompletions(cmd, args, prefix)
+	}
+	def, err := defs.Lookup(args[0])
+	if err != nil || def.Install == nil {
+		return cobra.NoFileCompletions(cmd, args, prefix)
+	}
+	acp, _ := cmd.Flags().GetBool("acp")
+	var methods []clis.InstallMethod
+	if acp {
+		if def.Install.ACPAdapter == nil {
+			return cobra.NoFileCompletions(cmd, args, prefix)
+		}
+		methods = def.Install.ACPAdapter.Methods
+	} else {
+		methods = def.Install.Methods
+	}
+	managers := make([]string, 0, len(methods))
+	for _, m := range methods {
+		managers = append(managers, m.Manager)
+	}
+	return completeNames(managers, prefix)
+}
+
 func completeModels(cmd *cobra.Command, _ []string, prefix string) ([]string, cobra.ShellCompDirective) {
 	return completeCLIOptions(cmd, prefix, func(def *clis.Definition) []string {
 		var ids []string

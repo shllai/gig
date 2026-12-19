@@ -7,6 +7,7 @@ import (
 
 	"github.com/sahil87/gig/internal/clis"
 	"github.com/sahil87/gig/internal/envelope"
+	"github.com/sahil87/gig/internal/install"
 	"github.com/sahil87/gig/internal/launch"
 	"github.com/sahil87/gig/internal/render"
 )
@@ -66,7 +67,7 @@ Exit codes: 0 success, 1 no $HOME, 2 usage error.`,
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the list as a schema-1 JSON envelope")
 	cmd.Flags().BoolVar(&full, "full", false, "with --json, print every fact about every definition")
-	cmd.AddCommand(clisShowCmd())
+	cmd.AddCommand(clisShowCmd(), clisInstallCmd(), clisUpgradeCmd())
 	return cmd
 }
 
@@ -111,5 +112,97 @@ Exit codes: 0 success, 1 unknown name or no $HOME, 2 usage error.`,
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the definition as a schema-1 JSON envelope")
+	return cmd
+}
+
+func clisInstallCmd() *cobra.Command {
+	return clisManageCmd(install.ActionInstall)
+}
+
+func clisUpgradeCmd() *cobra.Command {
+	return clisManageCmd(install.ActionUpgrade)
+}
+
+func clisManageCmd(action string) *cobra.Command {
+	var method string
+	var acp, dryRun, asJSON bool
+
+	verb := "Install"
+	if action == install.ActionUpgrade {
+		verb = "Upgrade"
+	}
+	cmd := &cobra.Command{
+		Use:   action + " <cli>",
+		Short: verb + " an agent CLI (or its ACP adapter) via its declared package manager",
+		Long: fmt.Sprintf(`%s an agent CLI or, with --acp, its separate ACP adapter package using
+the declarative methods in the CLI's definition.
+
+Without --method, gig picks the first declared method whose package manager is
+available on PATH (or passes its check probe). With --dry-run, gig prints the
+resolved command without running it.
+
+Exit codes: 0 success, 1 operational error (or subprocess exit code on live
+failure), 2 usage error.`, verb),
+		Example: fmt.Sprintf(`  gig clis %s claude --dry-run
+  gig clis %s claude --method npm
+  gig clis %s claude --acp --json`, action, action, action),
+		Args:              usageArgs(cobra.ExactArgs(1)),
+		ValidArgsFunction: firstArgCompletion(completeCLIs),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			defs, err := loadDefinitions()
+			if err != nil {
+				return err
+			}
+			def, err := defs.Lookup(args[0])
+			if err != nil {
+				return err
+			}
+			res, err := install.Resolve(cmd.Context(), def, install.Options{
+				Action: action,
+				Method: method,
+				ACP:    acp,
+				DryRun: dryRun,
+			})
+			if err != nil {
+				return err
+			}
+			if !asJSON {
+				printWarnings(cmd, defs.Warnings)
+			}
+			if dryRun {
+				if asJSON {
+					return writeEnvelope(cmd, res, nil, defs.Warnings)
+				}
+				_, err = fmt.Fprint(cmd.OutOrStdout(), render.CLIInstallDryRun(res))
+				return err
+			}
+			if asJSON {
+				res, err = install.Execute(cmd.Context(), res, cmd.ErrOrStderr(), cmd.ErrOrStderr())
+				if err != nil {
+					return err
+				}
+				if err := writeEnvelope(cmd, res, nil, defs.Warnings); err != nil {
+					return err
+				}
+				if res.ExitCode != nil && *res.ExitCode != 0 {
+					return &exitCodeError{code: *res.ExitCode}
+				}
+				return nil
+			}
+			res, err = install.Execute(cmd.Context(), res, cmd.OutOrStdout(), cmd.ErrOrStderr())
+			if err != nil {
+				return err
+			}
+			if res.ExitCode != nil && *res.ExitCode != 0 {
+				return &exitCodeError{code: *res.ExitCode}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&method, "method", "", "package manager to use (e.g. brew, npm)")
+	cmd.Flags().BoolVar(&acp, "acp", false, "target the CLI's separate ACP adapter instead of the CLI")
+	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "resolve and print the command without executing it")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as a schema-1 JSON envelope")
+	_ = cmd.RegisterFlagCompletionFunc("method", completeInstallMethod)
 	return cmd
 }
