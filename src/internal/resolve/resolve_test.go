@@ -396,3 +396,88 @@ func TestSelectPreset_HookBetweenFlagAndConfig(t *testing.T) {
 		t.Errorf("flag: %+v, %v", sel, err)
 	}
 }
+
+func TestResolve_Approval(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "clis", "noapp.yaml"), "description: no approval\nstart: [noapp]\n")
+	d, err := clis.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := noPresets(t)
+
+	t.Run("default resolves to bypass from cli layer", func(t *testing.T) {
+		out, err := Resolve("worker", Flags{}, d, ps, "/x/proj", Deps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Decision.Approval != clis.ApprovalBypass || out.Decision.Origin.Approval != LayerCLI {
+			t.Errorf("approval = %q origin = %q", out.Decision.Approval, out.Decision.Origin.Approval)
+		}
+		if got := out.Sources[5].Set[FieldApproval]; got != clis.ApprovalBypass {
+			t.Errorf("cli layer approval = %q, want bypass", got)
+		}
+	})
+
+	t.Run("flag ask preserves -p on claude run", func(t *testing.T) {
+		out, err := Resolve("worker", Flags{Approval: clis.ApprovalAsk}, d, ps, "/x/proj", Deps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Decision.Approval != clis.ApprovalAsk || out.Decision.Origin.Approval != LayerFlag {
+			t.Errorf("approval = %q origin = %q", out.Decision.Approval, out.Decision.Origin.Approval)
+		}
+		if got := out.Sources[0].Set[FieldApproval]; got != clis.ApprovalAsk {
+			t.Errorf("flag layer approval = %q, want ask", got)
+		}
+		wantStart := []string{"claude", "-n", "proj", "--model", "sonnet", "--effort", "high"}
+		wantRun := []string{"claude", "-p", "--model", "sonnet", "--effort", "high"}
+		if !reflect.DeepEqual(out.Decision.Command.Start, wantStart) {
+			t.Errorf("start = %v, want %v", out.Decision.Command.Start, wantStart)
+		}
+		if !reflect.DeepEqual(out.Decision.Command.Run, wantRun) {
+			t.Errorf("run = %v, want %v", out.Decision.Command.Run, wantRun)
+		}
+	})
+
+	t.Run("flag plan emits plan args", func(t *testing.T) {
+		out, err := Resolve("worker", Flags{Approval: clis.ApprovalPlan}, d, ps, "/x/proj", Deps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantStart := []string{"claude", "--permission-mode", "plan", "-n", "proj", "--model", "sonnet", "--effort", "high"}
+		if !reflect.DeepEqual(out.Decision.Command.Start, wantStart) {
+			t.Errorf("start = %v, want %v", out.Decision.Command.Start, wantStart)
+		}
+	})
+
+	t.Run("unsupported mode errors naming CLI and supported modes", func(t *testing.T) {
+		_, err := Resolve("worker", Flags{CLI: "codex", Approval: clis.ApprovalPlan}, d, ps, "/x", Deps{})
+		if err == nil || !strings.Contains(err.Error(), "codex") || !strings.Contains(err.Error(), "bypass, ask") {
+			t.Errorf("err = %v", err)
+		}
+		_, err = Resolve("worker", Flags{CLI: "pi", Approval: clis.ApprovalAsk}, d, ps, "/x", Deps{})
+		if err == nil || !strings.Contains(err.Error(), "pi") || !strings.Contains(err.Error(), "bypass") {
+			t.Errorf("err = %v", err)
+		}
+	})
+
+	t.Run("CLI without approval block", func(t *testing.T) {
+		out, err := Resolve("worker", Flags{CLI: "noapp"}, d, ps, "/x", Deps{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Decision.Approval != "" || out.Decision.Origin.Approval != "" {
+			t.Errorf("approval = %q origin = %q", out.Decision.Approval, out.Decision.Origin.Approval)
+		}
+		if _, err := Resolve("worker", Flags{CLI: "noapp", Approval: clis.ApprovalAsk}, d, ps, "/x", Deps{}); err == nil || !strings.Contains(err.Error(), "does not declare approval modes") {
+			t.Errorf("err = %v", err)
+		}
+	})
+
+	t.Run("unknown approval mode errors", func(t *testing.T) {
+		if _, err := Resolve("worker", Flags{Approval: "yolo"}, d, ps, "/x", Deps{}); err == nil || !strings.Contains(err.Error(), "bypass, ask, plan") {
+			t.Errorf("err = %v", err)
+		}
+	})
+}

@@ -158,6 +158,12 @@ func shQuote(s string) string {
 // (agy) prints it instead of `exit 0` so the CLI's hook contract sees a
 // no-decision result.
 func BuildCommand(argv []string, tool, reply string) string {
+	return BuildCommandWithEnv(argv, tool, reply, "")
+}
+
+// BuildCommandWithEnv renders the installed command for one moment's argv,
+// optionally suppressing hook execution when disableEnv is non-empty at runtime.
+func BuildCommandWithEnv(argv []string, tool, reply, disableEnv string) string {
 	quoted := make([]string, len(argv))
 	for i, a := range argv {
 		quoted[i] = shQuote(a)
@@ -166,7 +172,11 @@ func BuildCommand(argv []string, tool, reply string) string {
 	if reply != "" {
 		tail = `printf "%s\n" ` + shQuote(reply)
 	}
-	body := "( " + strings.Join(quoted, " ") + " ) >/dev/null 2>&1; " + tail
+	sub := "( " + strings.Join(quoted, " ") + " ) >/dev/null 2>&1"
+	if disableEnv != "" {
+		sub = `[ -n "${` + disableEnv + `:-}" ] || ` + sub
+	}
+	body := sub + "; " + tail
 	return shPrefix + shQuote(body) + " gig-events:" + tool
 }
 
@@ -185,7 +195,7 @@ func BuildEntries(def *clis.Definition, tool string, argv []string) []Entry {
 				Event:          h.Event,
 				Matcher:        h.Matcher,
 				MatcherPresent: h.Matcher != "",
-				Command:        BuildCommand(sub, tool, def.Events.Reply),
+				Command:        BuildCommandWithEnv(sub, tool, def.Events.Reply, def.Events.DisableEnv),
 			})
 		}
 	}

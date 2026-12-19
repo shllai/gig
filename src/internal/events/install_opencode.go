@@ -20,7 +20,9 @@ func openCodePluginBody(def *clis.Definition, tool string, argv []string) string
 
 	b.WriteString(jsTables(def, argv))
 
-	b.WriteString(strings.ReplaceAll(openCodeRuntime, "PLUGIN_ID", tool))
+	runtime := strings.ReplaceAll(openCodeRuntime, "PLUGIN_ID", tool)
+	runtime = strings.Replace(runtime, "JS_REPORT_PLACEHOLDER", jsReportFor(def.Events.DisableEnv), 1)
+	b.WriteString(runtime)
 	return b.String()
 }
 
@@ -62,7 +64,7 @@ async function isRoot(ctx, event, id) {
   return root;
 }
 
-` + jsReport + `async function handle(ctx, event) {
+` + "JS_REPORT_PLACEHOLDER" + `async function handle(ctx, event) {
   const defs = EVENTS[event && event.type];
   if (!defs) return;
   const p = (event.data) || (event.properties) || {};

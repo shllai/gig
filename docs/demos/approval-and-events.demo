@@ -1,0 +1,10 @@
+# Approval modes (--approval) and extended lifecycle events (compact, subagent_start/end,
+# disable_env, Codex config.toml auto-enable & clean revert) on a throwaway rig.
+gig who worker --cli claude --approval ask
+gig who worker --cli claude --approval plan --json
+gig who worker --cli codex --approval plan
+gig events ls --json
+gig events install --by demo --cli codex -- claude agent hook --agent {cli} {moment}
+cat ~/.codex/config.toml
+gig events rm --by demo
+cat ~/.codex/config.toml

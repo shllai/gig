@@ -28,6 +28,7 @@ type raw struct {
 	Commands     *Commands            `yaml:"commands"`
 	Start        []string             `yaml:"start"`
 	Run          []string             `yaml:"run"`
+	Approval     *Approval            `yaml:"approval"`
 	Prompt       string               `yaml:"prompt"`
 	Roles        map[string]RoleEntry `yaml:"roles"`
 	Can          rawCan               `yaml:"can"`
@@ -49,12 +50,14 @@ type raw struct {
 // set (or clear) a parent's value — an explicitly empty path wins, and is then
 // a validation error rather than a silent inherit.
 type rawEvents struct {
-	Installer *EventInstaller        `yaml:"installer"`
-	Path      *string                `yaml:"path"`
-	Moments   map[string][]EventHook `yaml:"moments"`
-	Payload   *rawEventPayload       `yaml:"payload"`
-	Reply     *string                `yaml:"reply"`
-	Note      *string                `yaml:"note"`
+	Installer  *EventInstaller        `yaml:"installer"`
+	Path       *string                `yaml:"path"`
+	DisableEnv *string                `yaml:"disable_env"`
+	ConfigFlag *EventConfigFlag       `yaml:"config_flag"`
+	Moments    map[string][]EventHook `yaml:"moments"`
+	Payload    *rawEventPayload       `yaml:"payload"`
+	Reply      *string                `yaml:"reply"`
+	Note       *string                `yaml:"note"`
 }
 
 // rawEventPayload keeps every payload field apart so `extends` can merge per
@@ -95,22 +98,24 @@ type rawProcess struct {
 
 // rawCan keeps "unset" apart from "false" so `can` merges per field.
 type rawCan struct {
-	Run    *bool    `yaml:"run"`
-	Effort []string `yaml:"effort"`
-	Resume *bool    `yaml:"resume"`
-	Fork   *bool    `yaml:"fork"`
-	Export *bool    `yaml:"export"`
-	Import *bool    `yaml:"import"`
-	Native *bool    `yaml:"native"`
+	Run      *bool    `yaml:"run"`
+	Effort   []string `yaml:"effort"`
+	Approval []string `yaml:"approval"`
+	Resume   *bool    `yaml:"resume"`
+	Fork     *bool    `yaml:"fork"`
+	Export   *bool    `yaml:"export"`
+	Import   *bool    `yaml:"import"`
+	Native   *bool    `yaml:"native"`
 }
 
 // The placeholders a `start` or `run` argument may carry.
 const (
-	PlaceholderModel  = "{model}"
-	PlaceholderEffort = "{effort}"
-	PlaceholderDir    = "{dir}"
-	PlaceholderRole   = "{role}"
-	PlaceholderID     = "{id}"
+	PlaceholderModel    = "{model}"
+	PlaceholderEffort   = "{effort}"
+	PlaceholderDir      = "{dir}"
+	PlaceholderRole     = "{role}"
+	PlaceholderApproval = "{approval}"
+	PlaceholderID       = "{id}"
 )
 
 var (
@@ -138,7 +143,7 @@ func IsEnvToggle(val string) bool {
 
 func knownPlaceholder(p string) bool {
 	switch p {
-	case PlaceholderModel, PlaceholderEffort, PlaceholderDir, PlaceholderRole:
+	case PlaceholderModel, PlaceholderEffort, PlaceholderDir, PlaceholderRole, PlaceholderApproval:
 		return true
 	}
 	return false
@@ -173,6 +178,9 @@ func (r raw) validate() error {
 		return err
 	}
 	if err := checkPlaceholders("run", r.Run); err != nil {
+		return err
+	}
+	if err := checkApproval(r.Approval); err != nil {
 		return err
 	}
 	if err := checkPrompt(r.Prompt); err != nil {
@@ -237,11 +245,47 @@ func (r raw) validate() error {
 
 func checkPlaceholders(field string, argv []string) error {
 	for _, a := range argv {
+		if strings.Contains(a, PlaceholderApproval) && a != PlaceholderApproval {
+			return fmt.Errorf("%s: {approval} must be its own argument element", field)
+		}
 		for _, p := range placeholderRE.FindAllString(a, -1) {
 			if !knownPlaceholder(p) {
-				return fmt.Errorf("%s: unknown placeholder %s (allowed: {model}, {effort}, {dir}, {role})", field, p)
+				return fmt.Errorf("%s: unknown placeholder %s (allowed: {model}, {effort}, {dir}, {role}, {approval})", field, p)
 			}
 		}
+	}
+	return nil
+}
+
+func checkApproval(a *Approval) error {
+	if a == nil {
+		return nil
+	}
+	if len(a.Modes) == 0 {
+		return errors.New("approval.modes must define at least one mode")
+	}
+	for mode, args := range a.Modes {
+		if !slices.Contains(ApprovalModes, mode) {
+			return fmt.Errorf("approval.modes: %q is not a known mode (known: %s)", mode, strings.Join(ApprovalModes, ", "))
+		}
+		for i, arg := range args {
+			if arg == "" {
+				return fmt.Errorf("approval.modes.%s[%d] must not be empty", mode, i)
+			}
+			if p := placeholderRE.FindString(arg); p != "" {
+				return fmt.Errorf("approval.modes.%s: %s is not allowed (approval.modes takes no placeholders)", mode, p)
+			}
+		}
+	}
+	if a.Default != "" {
+		if !slices.Contains(ApprovalModes, a.Default) {
+			return fmt.Errorf("approval.default: %q is not a known mode (known: %s)", a.Default, strings.Join(ApprovalModes, ", "))
+		}
+		if _, ok := a.Modes[a.Default]; !ok {
+			return fmt.Errorf("approval.default %q is not defined in approval.modes", a.Default)
+		}
+	} else if _, ok := a.Modes[ApprovalBypass]; !ok {
+		return errors.New("approval.default is required when bypass is not in approval.modes")
 	}
 	return nil
 }

@@ -183,6 +183,12 @@ func completeEfforts(cmd *cobra.Command, _ []string, prefix string) ([]string, c
 	})
 }
 
+func completeApprovals(cmd *cobra.Command, _ []string, prefix string) ([]string, cobra.ShellCompDirective) {
+	return completeCLIOptions(cmd, prefix, func(def *clis.Definition) []string {
+		return def.Can.Approval
+	})
+}
+
 // completeCLIOptions uses the parsed CLI override when present. With no
 // override it visits CLIs in name order, keeping the first of each option.
 func completeCLIOptions(cmd *cobra.Command, prefix string, options func(*clis.Definition) []string) ([]string, cobra.ShellCompDirective) {

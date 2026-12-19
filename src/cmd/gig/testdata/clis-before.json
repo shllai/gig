@@ -13,6 +13,11 @@
           "high",
           "xhigh"
         ],
+        "approval": [
+          "bypass",
+          "ask",
+          "plan"
+        ],
         "resume": true,
         "fork": false,
         "export": true,
@@ -34,6 +39,11 @@
           "xhigh",
           "max"
         ],
+        "approval": [
+          "bypass",
+          "ask",
+          "plan"
+        ],
         "resume": true,
         "fork": true,
         "export": true,
@@ -53,6 +63,10 @@
           "medium",
           "high",
           "xhigh"
+        ],
+        "approval": [
+          "bypass",
+          "ask"
         ],
         "resume": true,
         "fork": true,
@@ -77,6 +91,11 @@
           "xhigh",
           "max"
         ],
+        "approval": [
+          "bypass",
+          "ask",
+          "plan"
+        ],
         "resume": true,
         "fork": false,
         "export": true,
@@ -91,6 +110,11 @@
       "description": "Kimi CLI; uses your default_model unless a preset names a model",
       "can": {
         "run": true,
+        "approval": [
+          "bypass",
+          "ask",
+          "plan"
+        ],
         "resume": true,
         "fork": false,
         "export": true,
@@ -105,6 +129,10 @@
       "description": "OpenCode; uses its default model unless a preset names one",
       "can": {
         "run": true,
+        "approval": [
+          "bypass",
+          "ask"
+        ],
         "resume": true,
         "fork": false,
         "export": true,
@@ -127,6 +155,9 @@
           "high",
           "xhigh",
           "max"
+        ],
+        "approval": [
+          "bypass"
         ],
         "resume": true,
         "fork": true,

@@ -10,10 +10,11 @@ import (
 
 // Vars are the values substituted into `start` and `run`.
 type Vars struct {
-	Model  string
-	Effort string
-	Dir    string // basename of the directory gig was called from
-	Role   string
+	Model    string
+	Effort   string
+	Dir      string // basename of the directory gig was called from
+	Role     string
+	Approval []string
 }
 
 // StartForInstallCheck uses the definition's session defaults to find the
@@ -23,6 +24,9 @@ type Vars struct {
 func (d *Definition) StartForInstallCheck(cwd string) ([]string, error) {
 	session := d.RoleEntry(roles.Session)
 	vars := Vars{Role: roles.Session, Model: session.Model, Effort: session.Effort}
+	if d.Approval != nil {
+		vars.Approval = d.Approval.Modes[d.DefaultApproval()]
+	}
 	if !HasPlaceholder(d.Start, PlaceholderDir) {
 		return Substitute(d.Start, vars), nil
 	}
@@ -64,7 +68,7 @@ func Substitute(argv []string, v Vars) []string {
 		keep[i] = true
 	}
 	for i, a := range argv {
-		if !hasEmptyPlaceholder(a, values) {
+		if a == PlaceholderApproval || !hasEmptyPlaceholder(a, values) {
 			continue
 		}
 		keep[i] = false
@@ -74,9 +78,14 @@ func Substitute(argv []string, v Vars) []string {
 	}
 	out := make([]string, 0, len(argv))
 	for i, a := range argv {
-		if keep[i] {
-			out = append(out, replacePlaceholders(a, values))
+		if !keep[i] {
+			continue
 		}
+		if a == PlaceholderApproval {
+			out = append(out, v.Approval...)
+			continue
+		}
+		out = append(out, replacePlaceholders(a, values))
 	}
 	return out
 }

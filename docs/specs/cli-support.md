@@ -30,14 +30,14 @@ output (Constitution II).
 | 2 | **Roles, Models & Effort** | `roles`, `can.effort`, `discover` (`gig models`), shipped presets | Shipped |
 | 3 | **Chat Inspection & Continuation** | `chat.id`, `chat.locate`, `chat.live`, `chat.resume`, `chat.fork`, latest-turn `gig chat stats` | Shipped |
 | 4 | **Chat Portability & Switching** | `chat.export`, `chat.import`, `gig chat export/import`, `gig switch` | Shipped |
-| 5 | **Lifecycle Events** | `events` (`installer`, `path`, `moments`, `payload`, `reply`, `note`) (`gig events`) | Shipped *(expanding in G2)* |
+| 5 | **Lifecycle Events** | `events` (`installer`, `path`, `disable_env`, `config_flag`, `moments`, `payload`, `reply`, `note`) (`gig events`) | Shipped |
 | 6 | **Process & Version Identity** | `process` (`binary`, `comm`, `host`, `version`), `verified` (`gig clis`, `gig doctor`) | Shipped |
 | 7 | **Skills Integration** | `skills` (`dirs`, `project`), `skill_prefix` (`gig skills dirs`) | Shipped |
 | 8 | **Screen / TUI Probing** | `screen` (`composer`, `layouts`, `dialogs`, `walls`, `paste_chips`, `image_chips`, `popups`) | Shipped |
 | 9 | **UI & Provenance Metadata** | `meta` (`display_name`, `homepage`, `icon`) | Shipped |
 | 10 | **Config Home & Auth Readiness** | `home` (`env`, `default`), `auth` (`check`, `login`) (`gig auth status`, `gig doctor`) | Shipped |
 | 11 | **Instructions & Custom Commands** | `instructions` (`user`, `project`), `commands` (`dirs`, `project`) | Shipped |
-| 12 | **Approval / Permission Modes** | `approval` (`bypass`, `ask`, `plan`), `--approval` flag on `who`/`start`/`run` | Planned *(G2)* |
+| 12 | **Approval / Permission Modes** | `approval` (`bypass`, `ask`, `plan`), `--approval` flag on `who`/`start`/`run` | Shipped |
 | 13 | **Install & Upgrade** | `install` (`methods`, `acp_adapter`) (`gig clis install\|upgrade`) | Planned *(G3)* |
 | 14 | **MCP Configuration** | `mcp` (`path`, `project`, `format`, `key`) (`gig mcp ls\|status\|install\|rm`) | Planned *(G4)* |
 | 15 | **ACP & Structured Streaming** | `acp` (`argv`, `adapter`), `can.acp`, `discover: { reader: acp }`, `gig run --stream` | Planned *(G5)* |
@@ -80,10 +80,10 @@ Legend: `✓` supported and verified · `—` not supported / not applicable · 
 
 | CLI | Meta / Home / Auth (G1) | Instructions / Cmds (G1) | Approval Modes (G2) | Extended Events (G2) | Install / Upgrade (G3) | MCP (G4) | ACP / `--stream` (G5) | Cumulative Stats (G6) |
 |---|---|---|---|---|---|---|---|---|
-| `claude` | ✓ | ✓ | planned | planned | planned | planned | planned *(adapter)* | planned |
-| `codex` | ✓ | ✓ | planned | planned *(auto `config.toml`)* | planned | planned | planned *(adapter)* | planned |
-| `pi` | ✓ | ✓ | planned | planned | planned | planned | planned *(adapter)* | planned |
-| `agy` | ✓ | ✓ | planned | planned | planned | planned | planned *(native)* | planned |
-| `copilot` | ✓ | ✓ *(instructions only; omits `commands`)* | planned | planned | planned | planned | planned *(native)* | planned |
-| `opencode` | ✓ | ✓ | planned | planned | planned | planned | planned *(native)* | planned |
-| `kimi` | ✓ | ✓ | planned | planned | planned | planned | planned *(native)* | planned |
+| `claude` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | planned | planned | planned *(adapter)* | planned |
+| `codex` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (10/10 + `disable_env` + auto `config.toml`) | planned | planned | planned *(adapter)* | planned |
+| `pi` | ✓ | ✓ | ✓ (`bypass`) | ✓ (8/10: `compact` + `disable_env`) | planned | planned | planned *(adapter)* | planned |
+| `agy` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | — (`disable_env` only; no compact/subagent hooks) | planned | planned | planned *(native)* | planned |
+| `copilot` | ✓ | ✓ *(instructions only; omits `commands`)* | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | planned | planned | planned *(native)* | planned |
+| `opencode` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (5/10: `compact` + `disable_env`) | planned | planned | planned *(native)* | planned |
+| `kimi` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | planned | planned | planned *(native)* | planned |

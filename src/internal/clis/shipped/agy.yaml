@@ -22,8 +22,14 @@ instructions:
 commands:
   dirs: ["~/.gemini/config/workflows", "~/.gemini/config/global_workflows"]
   project: [.agents/workflows]
-start: [agy, --dangerously-skip-permissions, --model, "{model}", --effort, "{effort}"]
-run: [agy, --dangerously-skip-permissions, --print-timeout, 120m, --model, "{model}", --effort, "{effort}"]
+start: [agy, "{approval}", --model, "{model}", --effort, "{effort}"]
+run: [agy, "{approval}", --print-timeout, 120m, --model, "{model}", --effort, "{effort}"]
+approval:
+  default: bypass
+  modes:
+    bypass: ["--dangerously-skip-permissions"]
+    ask: []
+    plan: ["--mode", "plan"]
 prompt: "flag:-p"
 roles:
   session: { model: gemini-4-carbon, effort: high }
@@ -82,6 +88,7 @@ verified: "1.6.1"
 events:
   installer: { reader: named-json }
   path: "~/.gemini/config/hooks.json"
+  disable_env: GIG_HOOKS_DISABLED
   moments:
     session_start: [{ event: SessionStart }]
     turn_start:    [{ event: PreInvocation }]

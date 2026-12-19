@@ -19,7 +19,7 @@ func piExtensionBody(def *clis.Definition, tool string, argv []string) string {
 	b.WriteString("// session id does nothing, and every error is swallowed so a hook can never\n")
 	b.WriteString("// block a tool or break the agent.\n\n")
 	b.WriteString(jsTables(def, argv))
-	b.WriteString(jsReport)
+	b.WriteString(jsReportFor(def.Events.DisableEnv))
 	b.WriteString(piRuntime)
 	return b.String()
 }

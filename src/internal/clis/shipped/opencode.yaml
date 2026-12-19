@@ -17,8 +17,13 @@ instructions:
 commands:
   dirs: ["${XDG_CONFIG_HOME:-~/.config}/opencode/commands"]
   project: [.opencode/commands]
-start: [opencode, --auto, -m, "{model}"]
-run: [opencode, run, --auto, -m, "{model}"]
+start: [opencode, "{approval}", -m, "{model}"]
+run: [opencode, run, "{approval}", -m, "{model}"]
+approval:
+  default: bypass
+  modes:
+    bypass: ["--auto"]
+    ask: []
 prompt: argument
 can: { run: true, native: false }
 skill_prefix: "/"
@@ -49,11 +54,13 @@ verified: "2.5.1"
 events:
   installer: { reader: opencode-plugin }
   path: "${XDG_CONFIG_HOME:-~/.config}/opencode/plugins"
+  disable_env: GIG_HOOKS_DISABLED
   moments:
     session_start: [{ event: session.created }]
     turn_start:    [{ event: session.status, matcher: busy }]
     waiting:       [{ event: permission.asked }]
     idle:          [{ event: session.idle }]
+    compact:       [{ event: session.compaction.started }, { event: session.compaction.ended }]
   payload: { chat_field: session_id }
   note: "OpenCode loads plugins at startup: restart running sessions to pick it up."
 auth:

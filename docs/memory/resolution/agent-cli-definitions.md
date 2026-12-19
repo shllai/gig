@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Agent CLI definitions covering YAML format, the seven shipped CLIs, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, meta, home, instructions, commands, auth readiness, model discovery, process, skills, screen patterns, chat facts, lifecycle events, verified versions, extends flattening, user overrides and fail-open validation."
+description: "Agent CLI definitions covering YAML format, the seven shipped CLIs, approval modes, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, meta, home, instructions, commands, auth readiness, model discovery, process, skills, screen patterns, chat facts, lifecycle events, verified versions, extends flattening, user overrides and fail-open validation."
 ---
 # Agent CLI Definitions
 
@@ -13,7 +13,7 @@ What gig knows about an agent CLI — how to start it, how it takes a model and 
 ## Requirements
 
 ### Requirement: File format
-A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `auth` and `verified`. Unknown top-level keys are a validation error (strict decode).
+A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `approval`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `auth` and `verified`. Unknown top-level keys are a validation error (strict decode).
 
 | Key | Meaning |
 |-----|---------|
@@ -24,9 +24,10 @@ A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, 
 | `commands` | Custom slash-command or workflow directories: `{dirs?, project?}`. Optional |
 | `start` | Argument list that starts an interactive session. Required, non-empty after flattening |
 | `run` | Argument list for a headless run. Optional |
+| `approval` | Approval-mode flag mapping: `{default?, modes}`. Optional |
 | `prompt` | How a prompt is delivered: `stdin` (default), `argument`, or `flag:<name>` such as `flag:-p` |
 | `roles` | Map of role name to `{model, effort}`, with both fields optional |
-| `can` | `{run, effort, resume, fork, export, import, native}`: booleans and `effort` list of supported levels |
+| `can` | `{run, effort, approval?, resume, fork, export, import, native}`: booleans plus `effort` and derived `approval` lists |
 | `skill_prefix` | Character the CLI uses to invoke a skill, `$` for codex and `/` for the rest |
 | `extends` | Name of one parent definition |
 | `env` | Map of environment variable name to a `$OTHER` reference or boolean toggle literal (`"0"`, `"1"`, `"true"`, `"false"`) |
@@ -36,7 +37,7 @@ A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, 
 | `screen` | Screen patterns: `{composer?, layouts?, dialogs?, walls?, paste_chips?, image_chips?, popups?}`. Optional |
 | `chat` | Chat facts: `{id, locate, live?, export?, import?, resume?, fork?}`. Optional |
 | `start_prompt` | How a start command takes an opening prompt: `argument` or `flag:<name>`. Optional |
-| `events` | Lifecycle-event facts: `{installer, path, moments, payload?, reply?, note?}`. Optional |
+| `events` | Lifecycle-event facts: `{installer, path, disable_env?, config_flag?, moments, payload?, reply?, note?}`. Optional |
 | `auth` | Non-secret authentication readiness facts: `{check?: {files?, env?, argv?}, login?}`. Optional |
 | `verified` | The CLI version these facts were last checked against. Optional |
 
@@ -50,10 +51,12 @@ After flattening, a definition with no `orchestrator` entry supplies its `sessio
 - **THEN** `x` is skipped with a warning naming the file and the `prompt` problem
 
 ### Requirement: Placeholders
-`start` and `run` MAY contain only `{model}`, `{effort}`, `{dir}` and `{role}`. Any other `{…}` token is a validation error naming the token. `{dir}` is the basename of the directory gig was called from; `{role}` is the resolved role name; `{model}` and `{effort}` are the resolved values. `{id}` is a known placeholder only inside `chat.locate.export`, `chat.resume` and `chat.fork`, where it is required and the only one allowed; it is unknown in `start` and `run`, and `{model}`, `{effort}`, `{dir}` and `{role}` are unknown inside a chat argv.
+`start` and `run` MAY contain only `{model}`, `{effort}`, `{dir}`, `{role}` and `{approval}`. Any other `{…}` token is a validation error naming the token. `{approval}` MUST appear only as a standalone argument element (embedding it inside a string such as `--mode={approval}` is a validation error stating `{approval} must be its own argument element`). `{dir}` is the basename of the directory gig was called from; `{role}` is the resolved role name; `{model}` and `{effort}` are the resolved values; `{approval}` splices the resolved approval mode's argument slice. `{id}` is a known placeholder only inside `chat.locate.export`, `chat.resume` and `chat.fork`, where it is required and the only one allowed; it is unknown in `start` and `run`, and `{model}`, `{effort}`, `{dir}`, `{role}` and `{approval}` are unknown inside a chat argv.
 
-### Requirement: Empty-placeholder drop
-After substitution, an argument containing a placeholder whose value is empty SHALL be dropped. When the argument immediately before it starts with `-` and contains no placeholder of its own, that flag is dropped too.
+### Requirement: Empty-placeholder drop and `{approval}` splicing
+After substitution, an argument containing `{model}`, `{effort}`, `{dir}` or `{role}` whose value is empty SHALL be dropped. When the argument immediately before it starts with `-` and contains no placeholder of its own, that flag is dropped too.
+
+`{approval}` splices `Vars.Approval` (`[]string`) in place: when `Vars.Approval` is empty (`nil` or `[]`), ONLY the `{approval}` element is dropped, and any preceding `-`-prefixed flag (such as `-p` in `claude -p {approval}`) is preserved; when non-empty, all elements are spliced in order. `Definition.StartForInstallCheck` populates `Vars.Approval` with the definition's default approval arguments when `approval` is configured.
 
 #### Scenario: Codex without effort
 - **GIVEN** codex resolved with an empty effort
@@ -64,6 +67,20 @@ After substitution, an argument containing a placeholder whose value is empty SH
 - **GIVEN** kimi, which ships no model
 - **WHEN** `gig who --cli kimi` runs
 - **THEN** `start` is `["kimi","--auto"]` and `run` is `["kimi"]`
+
+#### Scenario: Claude headless ask mode preserves `-p`
+- **GIVEN** claude `run` template `["claude", "-p", "{approval}", "--model", "{model}", "--effort", "{effort}"]` and `ask: []`
+- **WHEN** `clis.Substitute` runs with `Approval: nil`
+- **THEN** `-p` is preserved and `--permission-mode` / `bypassPermissions` are omitted
+
+### Requirement: `approval` and `can.approval`
+`approval` is an optional map `{default?, modes}` decoded strictly (`KnownFields(true)`):
+
+- Closed mode vocabulary (`clis.ApprovalModes`): `bypass`, `ask`, `plan`.
+- `modes` is a required non-empty map from known mode name to `[]string` arguments; an empty slice `[]` is valid (emits zero arguments), and every element in a non-empty slice SHALL be non-empty and contain no `{…}` placeholders.
+- `default` is optional when `bypass` is present in `modes` (normalizing to `bypass` after flattening on a cloned copy) and required otherwise. When set, `default` SHALL be in `ApprovalModes` AND present in `modes`.
+- `approval` is replaced whole through `extends` (absent inherits; present replaces whole), and is surfaced in `gig clis show` (YAML and JSON) and `gig clis --json --full` when present (omitted from compact `gig clis --json`).
+- `can.approval` (`[]string`, `json:"approval,omitempty"`) is derived after flattening from `approval.modes` in canonical order (`bypass`, `ask`, `plan`). An explicit `can.approval` whose set of modes disagrees with the derived list fails flattening with `can.approval disagrees with approval (approval.modes decides it)`.
 
 ### Requirement: Installed executable
 A definition is installed when the launch lookup finds the first surviving argument of its substituted, flattened `start`. `gig clis` and the unused-CLI check in doctor use the definition's `session` model and effort, the role `session` and the working directory basename where needed. For a CLI used by the roster, doctor checks the executable in each role's resolved `start`. See [commands](/cli/commands.md#requirement-gig-clis).
@@ -172,6 +189,8 @@ The chip patterns are matched against the capture with all whitespace removed. `
 |-----|---------|
 | `installer` | `{reader: <name>}`, one of the built-in installers `nested-json`, `named-json`, `hook-file`, `toml-block`, `opencode-plugin`, `pi-extension` |
 | `path` | The config file, or (for `hook-file`, `opencode-plugin` and `pi-extension`) the directory gig writes its own file into. Uses the call-time `~`, `~/…`, `/…`, `${NAME:-default}…` grammar |
+| `disable_env` | Optional bare environment variable name (`^[A-Za-z_][A-Za-z0-9_]*$`, or `""` to clear in `extends`) checked by installed wrappers to suppress hooks at runtime |
+| `config_flag` | Optional `{path, section, key}` describing a boolean TOML key enabled during `gig events install` and reverted on `rm` when gig flipped it (`path` follows `validSkillDir`; `section` and `key` match `^[A-Za-z0-9_-]+$`) |
 | `moments` | Map from a moment to a non-empty list of `{event, matcher?}`; `matcher` is the native matcher written verbatim, or for the plugin a filter on `event.status.type` |
 | `payload` | Optional hook-stdin facts: `chat_field`, `mid_turn_sources`, `idle_field` |
 | `reply` | Optional literal the installed entry prints instead of exiting silently (no shipped definition sets one: a `PreToolUse` handler that prints `{}` denies the tool call in agy) |
@@ -251,9 +270,9 @@ A definition MAY extend one parent, resolved by name against the merged shipped 
 - `description`, `prompt` and `skill_prefix` take the child's value when non-empty.
 - Lists (`start`, `run`, `can.effort`) share one rule: absent inherits the parent's list, present replaces it, and an explicitly empty list replaces it with nothing. `run: []` therefore removes the headless form.
 - `discover` is replaced whole: absent inherits the parent's, present replaces it entirely, and `discover: {}` replaces it with no discovery.
-- `process`, `skills`, `screen`, `meta`, `home`, `instructions`, `commands` and `auth` follow the same replace-whole rule as `discover`.
+- `process`, `skills`, `screen`, `approval`, `meta`, `home`, `instructions`, `commands` and `auth` follow the same replace-whole rule as `discover`.
 - `chat` merges per sub-key: `id`, `locate`, `live`, `export`, `import`, `resume` and `fork` each replace the parent's when set. `start_prompt` is a scalar: the child's non-empty value wins.
-- `events` merges per sub-key: `installer`, `path`, `reply` and `note` are child-wins when present (including an explicitly empty `reply` or `note`); `moments` merge per moment (a child's list replaces the parent's for that moment); `payload` merges per field.
+- `events` merges per sub-key: `installer`, `path`, `disable_env`, `config_flag`, `reply` and `note` are child-wins when present (including an explicitly empty `disable_env`, `reply` or `note`); `moments` merge per moment (a child's list replaces the parent's for that moment); `payload` merges per field.
 - `verified` takes the child's value when non-empty.
 - `start` MUST be non-empty after flattening.
 
@@ -284,13 +303,13 @@ gig SHALL ship `agy`, `claude`, `codex`, `copilot`, `kimi`, `opencode` and `pi`.
 
 The shipped `pi` definition also sets `env: { PI_CLIPBOARD_OSC52: "1" }` so `pi` emits OSC 52 on clipboard copies even when a local display or OS clipboard exists (reaching remote viewers over multiplexers without `SSH_*` markers while still writing to the native clipboard first).
 
-- claude `start` is `claude --permission-mode bypassPermissions -n {dir} --model {model} --effort {effort}`; `run` swaps `-n {dir}` for `-p`. Native is `true`.
-- codex `start` is `codex --dangerously-bypass-approvals-and-sandbox -m {model} -c model_reasoning_effort={effort}`; `run` inserts `exec` after `codex`.
-- agy `start` is `agy --dangerously-skip-permissions --model {model} --effort {effort}`; `run` adds `--print-timeout 120m`. Model and effort are separate arguments: the model is a family id (`gemini-4-carbon`) and agy accepts exactly the levels the family lists as `<family>-<level>` ids. An empty effort drops `--effort` with its placeholder. `can.effort` is the union of the levels the listed models accept (see [model-discovery](/resolution/model-discovery.md#per-model-efforts-are-not-narrower-than-the-cli-union)).
-- kimi `start` is `kimi --auto -m {model}` and `run` is `kimi -m {model}`. It ships no model for any role, so `-m` drops and kimi uses the user's own default model; its `run` carries no approval flag because `-p` rejects them.
-- copilot `start` is `copilot --yolo --model {model} --reasoning-effort {effort}`; `run` adds `-s` after `--yolo`.
-- opencode `start` is `opencode --auto -m {model}` and `run` is `opencode run --auto -m {model}`. Both take `-m` for the model, effort is the model's `#variant`, and the prompt for `run` is a positional argument. It ships no model for any role, so `-m` drops when no model is set and opencode uses its own default.
-- pi `start` is `pi --model {model} --thinking {effort}` and `run` is `pi -p --model {model} --thinking {effort}`, with the prompt on stdin for `run` and a positional argument for `start`. `can.effort` is pi's seven thinking levels `off, minimal, low, medium, high, xhigh, max`. It ships no model and no effort for any role, so both placeholders drop with their flag and pi uses its own defaults (`settings.json` `defaultProvider`/`defaultModel`/`defaultThinkingLevel`) unless a preset names them. `skill_prefix` is `/skill:`, a multi-character string the field accepts as written.
+- claude `start` is `claude {approval} -n {dir} --model {model} --effort {effort}`; `run` swaps `-n {dir}` for `-p`. `approval` defines `default: bypass`, `bypass: ["--permission-mode", "bypassPermissions"]`, `ask: []`, `plan: ["--permission-mode", "plan"]`. Native is `true`.
+- codex `start` is `codex {approval} -m {model} -c model_reasoning_effort={effort}`; `run` inserts `exec` after `codex`. `approval` defines `default: bypass`, `bypass: ["--dangerously-bypass-approvals-and-sandbox"]`, `ask: []`.
+- agy `start` is `agy {approval} --model {model} --effort {effort}`; `run` adds `--print-timeout 120m`. `approval` defines `default: bypass`, `bypass: ["--dangerously-skip-permissions"]`, `ask: []`, `plan: ["--mode", "plan"]`. Model and effort are separate arguments: the model is a family id (`gemini-4-carbon`) and agy accepts exactly the levels the family lists as `<family>-<level>` ids. An empty effort drops `--effort` with its placeholder. `can.effort` is the union of the levels the listed models accept (see [model-discovery](/resolution/model-discovery.md#per-model-efforts-are-not-narrower-than-the-cli-union)).
+- kimi `start` is `kimi {approval} -m {model}` and `run` is `kimi -m {model}`. `approval` defines `default: bypass`, `bypass: ["--auto"]`, `ask: []`, `plan: ["--plan"]` (in `start` only; `run` omits `{approval}` because `-p` rejects approval flags). It ships no model for any role, so `-m` drops and kimi uses the user's own default model.
+- copilot `start` is `copilot {approval} --model {model} --reasoning-effort {effort}`; `run` adds `-s` after `{approval}`. `approval` defines `default: bypass`, `bypass: ["--yolo"]`, `ask: []`, `plan: ["--plan"]`.
+- opencode `start` is `opencode {approval} -m {model}` and `run` is `opencode run {approval} -m {model}`. `approval` defines `default: bypass`, `bypass: ["--auto"]`, `ask: []`. Both take `-m` for the model, effort is the model's `#variant`, and the prompt for `run` is a positional argument. It ships no model for any role, so `-m` drops when no model is set and opencode uses its own default.
+- pi `start` is `pi {approval} --model {model} --thinking {effort}` and `run` is `pi -p {approval} --model {model} --thinking {effort}`, with the prompt on stdin for `run` and a positional argument for `start`. `approval` defines `default: bypass`, `bypass: []` (pi executes tools directly without built-in tool approval prompts or a built-in `--plan` flag). `can.effort` is pi's seven thinking levels `off, minimal, low, medium, high, xhigh, max`. It ships no model and no effort for any role, so both placeholders drop with their flag and pi uses its own defaults (`settings.json` `defaultProvider`/`defaultModel`/`defaultThinkingLevel`) unless a preset names them. `skill_prefix` is `/skill:`, a multi-character string the field accepts as written.
 - `can.resume`, `can.fork`, `can.export` and `can.import` follow each CLI's `chat.*` keys: all seven shipped CLIs can resume (`chat.resume`) and export (`chat.export`); `claude`, `codex` and `pi` can fork; `claude`, `codex`, `pi` and `copilot` set `chat.import` (`can.import: true`). Except for claude, `native` is `false` for all seven.
 - Discovery: agy, claude, codex, kimi and pi carry `discover: { reader: agy }`, `{ reader: claude }`, `{ reader: codex }`, `{ reader: kimi }` and `{ reader: pi }`; copilot and opencode have none.
 
@@ -310,17 +329,17 @@ The reader names in the table select a built-in reader ([chats](/resolution/chat
 
 **Events facts**
 
-Every shipped definition carries `events`. Each maps its native events onto the moments it reports.
+Every shipped definition carries `events` with `disable_env: GIG_HOOKS_DISABLED`. Each maps its native events onto the moments it reports.
 
 | CLI | Installer | Path | Moments (native events) | Payload |
 |-----|-----------|------|-------------------------|---------|
-| claude | `nested-json` | `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` | `session_start` SessionStart; `turn_start` UserPromptSubmit; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` Notification(permission_prompt\|elicitation_dialog\|agent_needs_input); `idle` Notification(idle_prompt), Stop, StopFailure; `session_end` SessionEnd | `chat_field: session_id`, `mid_turn_sources: [compact]` |
-| codex | `nested-json` | `${CODEX_HOME:-~/.codex}/hooks.json` | `session_start` SessionStart; `turn_start` UserPromptSubmit; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` PermissionRequest; `idle` Interrupt, Stop; `session_end` SessionEnd | `chat_field: session_id`, `mid_turn_sources: [compact]` |
+| claude | `nested-json` | `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` | `session_start` SessionStart; `turn_start` UserPromptSubmit; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` Notification(permission_prompt\|elicitation_dialog\|agent_needs_input); `idle` Notification(idle_prompt), Stop, StopFailure; `session_end` SessionEnd; `compact` PreCompact, PostCompact; `subagent_start` SubagentStart; `subagent_end` SubagentStop | `chat_field: session_id`, `mid_turn_sources: [compact]` |
+| codex | `nested-json` | `${CODEX_HOME:-~/.codex}/hooks.json` (+ `config_flag` `${CODEX_HOME:-~/.codex}/config.toml` `features.codex_hooks`) | `session_start` SessionStart; `turn_start` UserPromptSubmit; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` PermissionRequest; `idle` Interrupt, Stop; `session_end` SessionEnd; `compact` PreCompact, PostCompact; `subagent_start` SubagentStart; `subagent_end` SubagentStop | `chat_field: session_id`, `mid_turn_sources: [compact]` |
 | agy | `named-json` | `~/.gemini/config/hooks.json` | `session_start` SessionStart; `turn_start` PreInvocation; `tool_start` PreToolUse (matcher `*`); `tool_end` PostToolUse (matcher `*`); `idle` Stop | `chat_field: conversationId`, `idle_field: fullyIdle`; no `reply` |
-| copilot | `hook-file` | `${COPILOT_HOME:-~/.copilot}/hooks` | `session_start` sessionStart; `turn_start` userPromptSubmitted; `tool_start` preToolUse; `tool_end` postToolUse; `waiting` permissionRequest, notification(permission_prompt\|elicitation_dialog); `idle` notification(agent_idle), agentStop; `session_end` sessionEnd | `chat_field: sessionId` |
-| kimi | `toml-block` | `${KIMI_CODE_HOME:-~/.kimi-code}/config.toml` | `session_start` SessionStart; `turn_start` TurnStarted; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` PermissionRequest; `idle` Interrupt, Stop, StopFailure; `session_end` SessionEnd | `chat_field: session_id` |
-| opencode | `opencode-plugin` | `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins` | `session_start` session.created; `turn_start` session.status(busy); `waiting` permission.asked; `idle` session.idle | `chat_field: session_id` |
-| pi | `pi-extension` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/extensions` | `session_start` session_start; `turn_start` agent_start; `tool_start` tool_execution_start; `tool_end` tool_execution_end; `waiting` ui_prompt_start; `idle` agent_settled; `session_end` session_shutdown | `chat_field: session_id` |
+| copilot | `hook-file` | `${COPILOT_HOME:-~/.copilot}/hooks` | `session_start` sessionStart; `turn_start` userPromptSubmitted; `tool_start` preToolUse; `tool_end` postToolUse; `waiting` permissionRequest, notification(permission_prompt\|elicitation_dialog); `idle` notification(agent_idle), agentStop; `session_end` sessionEnd; `compact` PreCompact; `subagent_start` SubagentStart; `subagent_end` SubagentStop | `chat_field: sessionId` |
+| kimi | `toml-block` | `${KIMI_CODE_HOME:-~/.kimi-code}/config.toml` | `session_start` SessionStart; `turn_start` TurnStarted; `tool_start` PreToolUse; `tool_end` PostToolUse; `waiting` PermissionRequest; `idle` Interrupt, Stop, StopFailure; `session_end` SessionEnd; `compact` PreCompact, PostCompact; `subagent_start` SubagentStart; `subagent_end` SubagentStop | `chat_field: session_id` |
+| opencode | `opencode-plugin` | `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins` | `session_start` session.created; `turn_start` session.status(busy); `waiting` permission.asked; `idle` session.idle; `compact` session.compaction.started, session.compaction.ended | `chat_field: session_id` |
+| pi | `pi-extension` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/extensions` | `session_start` session_start; `turn_start` agent_start; `tool_start` tool_execution_start; `tool_end` tool_execution_end; `waiting` ui_prompt_start; `idle` agent_settled; `session_end` session_shutdown; `compact` session_before_compact, session_compact | `chat_field: session_id` |
 
 Each definition carries a one-line `note` naming the activation step the person still owns (restart the session, or trust Codex's hooks with `/hooks`). The installers, marks and write rules are in [lifecycle-events](/resolution/lifecycle-events.md).
 
@@ -521,3 +540,9 @@ A CLI whose only definition is invalid is unknown: resolving it exits 1 with `un
 **Why**: Env and `os.Stat` checks are sub-millisecond, zero-subprocess, and non-secret; `argv` serves as fallback for OS-keychain or non-file credential stores without penalizing common file/env setups.
 **Rejected**: Running `argv` unconditionally first (adds 100–600 ms per CLI even when env or credential file is already present) or reading JSON inside credential files (violates Constitution VII).
 *Introduced by*: 261219-v0ix-retire-gemini-cli-facts-auth
+
+### Standalone `{approval}` splice preserves preceding flags when empty
+**Decision**: `{approval}` MUST be its own element in `start`/`run` and splices 0..N arguments in place; when empty, it drops ONLY the `{approval}` element and never drops a preceding `-`-prefixed flag.
+**Why**: Commands like `claude -p {approval}` have a bare flag immediately before `{approval}`; dropping `-p` when `ask: []` would break headless execution, unlike value-taking flags such as `--model {model}`.
+**Rejected**: Reusing empty-placeholder adjacent-flag dropping for `{approval}`, which would delete `-p` on `claude run --approval ask`.
+*Introduced by*: 261219-tx6s-approval-modes-extended-events

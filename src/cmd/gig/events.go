@@ -24,11 +24,12 @@ func eventsCmd() *cobra.Command {
 agent CLI's own configuration.
 
 A moment is a point in an agent's turn a CLI can run a command at: session_start,
-turn_start, tool_start, tool_end, waiting, idle or session_end. Each definition
-maps its own native events onto these moments, and gig writes a command that
-reports the moment and then always exits 0: the CLI's hook payload reaches the
-command on stdin unchanged, its output is discarded, and it can never inject
-context, answer a permission or block a tool.
+turn_start, tool_start, tool_end, waiting, idle, session_end, compact,
+subagent_start or subagent_end. Each definition maps its own native events onto
+these moments, and gig writes a command that reports the moment and then always
+exits 0: the CLI's hook payload reaches the command on stdin unchanged, its
+output is discarded, and it can never inject context, answer a permission or
+block a tool.
 
 gig events install is the only gig command that writes into another tool's
 configuration. Every entry it writes is marked with the installing tool's name,

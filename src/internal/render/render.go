@@ -114,6 +114,9 @@ func Who(d resolve.Decision) string {
 		{"effort", orDash(d.Effort), originLabel(d.Origin.Effort, d.Preset, cliName, "--effort")},
 		{"prompt", d.Command.Prompt, cliName},
 	}
+	if d.Approval != "" {
+		rows = append(rows, [3]string{"approval", d.Approval, originLabel(d.Origin.Approval, d.Preset, cliName, "--approval")})
+	}
 	if d.Chat != "" {
 		rows = append(rows, [3]string{"chat", d.Chat, ""})
 	}

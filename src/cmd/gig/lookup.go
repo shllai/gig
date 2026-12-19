@@ -28,16 +28,17 @@ values only if the CLI lists effort levels. A CLI that takes no effort
 ignores the flag with a warning.`
 
 const (
-	cliFlag     = "cli"
-	modelFlag   = "model"
-	effortFlag  = "effort"
-	presetFlag  = "preset"
-	resumeFlag  = "resume"
-	forkFlag    = "fork"
-	cliShort    = "c"
-	modelShort  = "m"
-	effortShort = "e"
-	presetShort = "p"
+	cliFlag      = "cli"
+	modelFlag    = "model"
+	effortFlag   = "effort"
+	approvalFlag = "approval"
+	presetFlag   = "preset"
+	resumeFlag   = "resume"
+	forkFlag     = "fork"
+	cliShort     = "c"
+	modelShort   = "m"
+	effortShort  = "e"
+	presetShort  = "p"
 )
 
 // lookupRequest is what `who`, `start` and `run` share: the one-launch
@@ -57,10 +58,11 @@ func (r *lookupRequest) addFlags(cmd *cobra.Command, scope, jsonUsage string) {
 	cmd.Flags().StringVarP(&r.flags.Model, modelFlag, modelShort, "", "use this model for this "+scope+" (not saved)")
 	cmd.Flags().StringVarP(&r.flags.Effort, effortFlag, effortShort, "",
 		"override the effort for this "+scope+" (not saved). Warns on unlisted values only if the CLI lists effort levels")
+	cmd.Flags().StringVar(&r.flags.Approval, approvalFlag, "", "approval mode for this "+scope+" (bypass, ask, plan; not saved)")
 	cmd.Flags().StringVarP(&r.flags.Preset, presetFlag, presetShort, "", "use this preset for this "+scope+" (not saved)")
 	cmd.Flags().BoolVar(&r.asJSON, "json", false, jsonUsage)
 	for name, complete := range map[string]completionFunc{
-		cliFlag: completeCLIs, modelFlag: completeModels, effortFlag: completeEfforts, presetFlag: completePresets,
+		cliFlag: completeCLIs, modelFlag: completeModels, effortFlag: completeEfforts, approvalFlag: completeApprovals, presetFlag: completePresets,
 	} {
 		if err := cmd.RegisterFlagCompletionFunc(name, complete); err != nil {
 			panic(err) // these flags are defined and registered together
@@ -351,8 +353,11 @@ func checkKnownOrAliasRole(cmd *cobra.Command, lookup *loadedLookup, role string
 // ignored flags) go to stderr, also when the lookup fails, since they may say
 // why; they are returned too, for output that carries them.
 func (r *lookupRequest) resolve(cmd *cobra.Command, role string) (*resolve.Outcome, []string, error) {
-	// Malformed chat flags are decided before any configuration is read, so a
-	// missing $HOME cannot mask a usage error.
+	// Malformed approval/chat flags are decided before any configuration is
+	// read, so a missing $HOME cannot mask a usage error.
+	if r.flags.Approval != "" && !slices.Contains(clis.ApprovalModes, r.flags.Approval) {
+		return nil, nil, envelope.Usage("unknown approval mode %q (allowed: %s)", r.flags.Approval, strings.Join(clis.ApprovalModes, ", "))
+	}
 	chatRef, chatCLI, chatID, chatFork, chatSet, err := r.chatFlag(cmd)
 	if err != nil {
 		return nil, nil, err

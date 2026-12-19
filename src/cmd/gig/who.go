@@ -61,8 +61,8 @@ Exit codes: 0 success, 1 unknown preset or CLI, or no $HOME, 2 usage error.`,
 			if all {
 				flags := cmd.Flags()
 				if len(args) > 0 || flags.Changed(cliFlag) || flags.Changed(modelFlag) || flags.Changed(effortFlag) ||
-					flags.Changed("resume") || flags.Changed("fork") {
-					return envelope.Usage("--all cannot be combined with a role, --cli, --model, --effort, --resume or --fork")
+					flags.Changed(approvalFlag) || flags.Changed("resume") || flags.Changed("fork") {
+					return envelope.Usage("--all cannot be combined with a role, --cli, --model, --effort, --approval, --resume or --fork")
 				}
 				return runRoster(cmd, req)
 			}

@@ -144,7 +144,7 @@ func TestPresets_LookupOrderAndSources(t *testing.T) {
 		{Layer: "config", Set: map[string]string{"preset": "claude-codex-kimi"}},
 		{Layer: "repo", Path: gigYAML, Set: map[string]string{"preset": "pi-gemini"}},
 		{Layer: "preset", Name: "codex", Set: map[string]string{"cli": "codex"}},
-		{Layer: "cli", Name: "codex", Set: map[string]string{"model": "gpt-6.3-astra", "effort": "high"}},
+		{Layer: "cli", Name: "codex", Set: map[string]string{"model": "gpt-6.3-astra", "effort": "high", "approval": "bypass"}},
 	}
 	if !reflect.DeepEqual(env.Sources, want) {
 		t.Errorf("sources = %+v\nwant     %+v", env.Sources, want)
@@ -192,7 +192,7 @@ func TestPresets_SourcesWithFlagConfigAndFlagPreset(t *testing.T) {
 		{Layer: "config", Set: map[string]string{"preset": "claude"}},
 		{Layer: "repo", Set: map[string]string{}},
 		{Layer: "preset", Name: "claude-codex-kimi", Set: map[string]string{"cli": "codex"}},
-		{Layer: "cli", Name: "codex", Set: map[string]string{"model": "gpt-5.6-sol", "effort": "xhigh"}},
+		{Layer: "cli", Name: "codex", Set: map[string]string{"model": "gpt-5.6-sol", "effort": "xhigh", "approval": "bypass"}},
 	}
 	if !reflect.DeepEqual(env.Sources, want) {
 		t.Errorf("sources = %+v\nwant     %+v", env.Sources, want)
@@ -377,7 +377,7 @@ func TestPresets_PresetModelAndEffortBeatCLIEntry(t *testing.T) {
 	}
 	want := []whoSource{
 		{Layer: "preset", Name: "tune", Set: map[string]string{"cli": "codex", "model": "m1", "effort": "low"}},
-		{Layer: "cli", Name: "codex", Set: map[string]string{"model": "gpt-5.6-sol", "effort": "xhigh"}},
+		{Layer: "cli", Name: "codex", Set: map[string]string{"model": "gpt-5.6-sol", "effort": "xhigh", "approval": "bypass"}},
 	}
 	if !reflect.DeepEqual(tail(t, env), want) {
 		t.Errorf("sources[4:] = %+v\nwant        %+v", tail(t, env), want)

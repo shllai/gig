@@ -14,8 +14,14 @@ instructions:
 commands:
   dirs: ["${CLAUDE_CONFIG_DIR:-~/.claude}/commands"]
   project: [.claude/commands]
-start: [claude, --permission-mode, bypassPermissions, -n, "{dir}", --model, "{model}", --effort, "{effort}"]
-run: [claude, -p, --permission-mode, bypassPermissions, --model, "{model}", --effort, "{effort}"]
+start: [claude, "{approval}", -n, "{dir}", --model, "{model}", --effort, "{effort}"]
+run: [claude, -p, "{approval}", --model, "{model}", --effort, "{effort}"]
+approval:
+  default: bypass
+  modes:
+    bypass: ["--permission-mode", "bypassPermissions"]
+    ask: []
+    plan: ["--permission-mode", "plan"]
 prompt: stdin
 roles:
   session: { model: opus, effort: high }
@@ -60,14 +66,18 @@ verified: "2.1.352"
 events:
   installer: { reader: nested-json }
   path: "${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json"
+  disable_env: GIG_HOOKS_DISABLED
   moments:
-    session_start: [{ event: SessionStart }]
-    turn_start:    [{ event: UserPromptSubmit }]
-    tool_start:    [{ event: PreToolUse }]
-    tool_end:      [{ event: PostToolUse }]
-    waiting:       [{ event: Notification, matcher: "permission_prompt|elicitation_dialog|agent_needs_input" }]
-    idle:          [{ event: Notification, matcher: idle_prompt }, { event: Stop }, { event: StopFailure }]
-    session_end:   [{ event: SessionEnd }]
+    session_start:  [{ event: SessionStart }]
+    turn_start:     [{ event: UserPromptSubmit }]
+    tool_start:     [{ event: PreToolUse }]
+    tool_end:       [{ event: PostToolUse }]
+    waiting:        [{ event: Notification, matcher: "permission_prompt|elicitation_dialog|agent_needs_input" }]
+    idle:           [{ event: Notification, matcher: idle_prompt }, { event: Stop }, { event: StopFailure }]
+    session_end:    [{ event: SessionEnd }]
+    compact:        [{ event: PreCompact }, { event: PostCompact }]
+    subagent_start: [{ event: SubagentStart }]
+    subagent_end:   [{ event: SubagentStop }]
   payload: { chat_field: session_id, mid_turn_sources: [compact] }
   note: "Claude Code reads hooks at session start: restart running sessions to pick them up."
 auth:

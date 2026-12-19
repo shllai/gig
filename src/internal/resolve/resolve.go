@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/sahil87/gig/internal/clis"
+	"github.com/sahil87/gig/internal/envelope"
 	"github.com/sahil87/gig/internal/hooks"
 	"github.com/sahil87/gig/internal/presets"
 	"github.com/sahil87/gig/internal/roles"
@@ -29,10 +30,11 @@ const (
 
 // Field keys used in a source layer's `set`.
 const (
-	FieldCLI    = "cli"
-	FieldModel  = "model"
-	FieldEffort = "effort"
-	FieldPreset = "preset"
+	FieldCLI      = "cli"
+	FieldModel    = "model"
+	FieldEffort   = "effort"
+	FieldApproval = "approval"
+	FieldPreset   = "preset"
 )
 
 const (
@@ -41,7 +43,7 @@ const (
 )
 
 // Flags are the one-launch overrides. Empty means not given.
-type Flags struct{ CLI, Model, Effort, Preset string }
+type Flags struct{ CLI, Model, Effort, Approval, Preset string }
 
 // Command is the substituted argv for starting and running the agent.
 type Command struct {
@@ -54,7 +56,7 @@ type Command struct {
 // is where the selected preset was named (an Origin* constant); PresetPath is
 // the gig.yaml that named it when that is the repo, and PresetHook and
 // PresetDetail are the hook and its source text when that is a hook.
-type Origin struct{ CLI, Model, Effort, Preset, PresetPath, PresetHook, PresetDetail string }
+type Origin struct{ CLI, Model, Effort, Approval, Preset, PresetPath, PresetHook, PresetDetail string }
 
 // Decision is the `result` of `gig who`.
 type Decision struct {
@@ -64,6 +66,7 @@ type Decision struct {
 	CLI         string            `json:"cli"`
 	Model       string            `json:"model"`
 	Effort      string            `json:"effort"`
+	Approval    string            `json:"approval,omitempty"`
 	Command     Command           `json:"command"`
 	Env         map[string]string `json:"env"`
 	Can         clis.Can          `json:"can"`
@@ -138,6 +141,9 @@ func (d Deps) runHooks(flags Flags, role, cwd string, ps *presets.Set) hooks.Out
 
 // Resolve implements resolution steps 1 to 6. cwd supplies {dir}.
 func Resolve(role string, flags Flags, defs *clis.Set, ps *presets.Set, cwd string, deps Deps) (*Outcome, error) {
+	if flags.Approval != "" && !slices.Contains(clis.ApprovalModes, flags.Approval) {
+		return nil, envelope.Usage("unknown approval mode %q (allowed: %s)", flags.Approval, strings.Join(clis.ApprovalModes, ", "))
+	}
 	var warnings []string
 	registered := deps.known(role)
 	if !registered {
@@ -186,17 +192,31 @@ func Resolve(role string, flags Flags, defs *clis.Set, ps *presets.Set, cwd stri
 		effort, effortLayer = "", layerNone
 	}
 
-	vars := clis.Vars{Model: model, Effort: effort, Dir: filepath.Base(cwd), Role: role}
+	var approval, approvalLayer string
+	var approvalArgs []string
+	if flags.Approval != "" {
+		args, err := def.ApprovalArgs(flags.Approval)
+		if err != nil {
+			return out, err
+		}
+		approval, approvalLayer, approvalArgs = flags.Approval, LayerFlag, args
+	} else if def.Approval != nil {
+		approval = def.DefaultApproval()
+		approvalLayer = LayerCLI
+		approvalArgs = def.Approval.Modes[approval]
+	}
+
+	vars := clis.Vars{Model: model, Effort: effort, Dir: filepath.Base(cwd), Role: role, Approval: approvalArgs}
 	d := &out.Decision
-	d.CLI, d.Model, d.Effort = cliName, model, effort
-	d.Origin.CLI, d.Origin.Model, d.Origin.Effort = cliLayer, modelLayer, effortLayer
+	d.CLI, d.Model, d.Effort, d.Approval = cliName, model, effort, approval
+	d.Origin.CLI, d.Origin.Model, d.Origin.Effort, d.Origin.Approval = cliLayer, modelLayer, effortLayer, approvalLayer
 	d.Command = Command{Start: clis.Substitute(def.Start, vars), Prompt: def.Prompt}
 	d.Env, d.Can, d.SkillPrefix = copyEnv(def.Env), def.Can, def.SkillPrefix
 	d.StartPrompt = def.StartPrompt
 	if len(def.Run) > 0 {
 		d.Command.Run = clis.Substitute(def.Run, vars)
 	}
-	out.Sources = sources(flags, ps, sel, hook, presetPick{presetCLI, own}, cliName, entry)
+	out.Sources = sources(flags, ps, sel, hook, presetPick{presetCLI, own}, cliName, entry, def.DefaultApproval())
 	out.Warnings = warnings
 	return out, nil
 }
@@ -244,16 +264,16 @@ type presetPick struct {
 	own presets.RolePick // roles.<role> of the flattened preset
 }
 
-func sources(flags Flags, ps *presets.Set, sel selection, hook hooks.Outcome, pick presetPick, cliName string, entry clis.RoleEntry) []Source {
+func sources(flags Flags, ps *presets.Set, sel selection, hook hooks.Outcome, pick presetPick, cliName string, entry clis.RoleEntry, defaultApproval string) []Source {
 	return []Source{
 		{Layer: LayerFlag, Set: nonEmpty(map[string]string{
-			FieldPreset: flags.Preset, FieldCLI: flags.CLI, FieldModel: flags.Model, FieldEffort: flags.Effort})},
+			FieldPreset: flags.Preset, FieldCLI: flags.CLI, FieldModel: flags.Model, FieldEffort: flags.Effort, FieldApproval: flags.Approval})},
 		hookSource(hook),
 		{Layer: LayerConfig, Set: nonEmpty(map[string]string{FieldPreset: ps.Machine.Preset})},
 		{Layer: LayerRepo, Path: ps.Repo.Path, Set: nonEmpty(map[string]string{FieldPreset: ps.Repo.Preset})},
 		{Layer: LayerPreset, Name: sel.name, Set: nonEmpty(map[string]string{
 			FieldCLI: pick.cli, FieldModel: pick.own.Model, FieldEffort: pick.own.Effort})},
-		{Layer: LayerCLI, Name: cliName, Set: nonEmpty(map[string]string{FieldModel: entry.Model, FieldEffort: entry.Effort})},
+		{Layer: LayerCLI, Name: cliName, Set: nonEmpty(map[string]string{FieldModel: entry.Model, FieldEffort: entry.Effort, FieldApproval: defaultApproval})},
 	}
 }
 

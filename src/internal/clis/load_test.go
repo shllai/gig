@@ -529,10 +529,10 @@ func TestLoad_ShippedPi(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(d.Start, " "); got != "pi --model {model} --thinking {effort}" {
+	if got := strings.Join(d.Start, " "); got != "pi {approval} --model {model} --thinking {effort}" {
 		t.Errorf("start = %q", got)
 	}
-	if got := strings.Join(d.Run, " "); got != "pi -p --model {model} --thinking {effort}" {
+	if got := strings.Join(d.Run, " "); got != "pi -p {approval} --model {model} --thinking {effort}" {
 		t.Errorf("run = %q", got)
 	}
 	if d.Prompt != "stdin" || d.StartPrompt != "argument" || !d.Can.Run || d.Can.Native {
