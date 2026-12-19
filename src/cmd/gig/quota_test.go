@@ -164,3 +164,21 @@ func TestResolvePathNeverRunsQuota(t *testing.T) {
 		t.Fatalf("expected gig quota to execute quota.argv: %v", err)
 	}
 }
+
+func TestClisShow_SurfacesQuotaOnCodexOnly(t *testing.T) {
+	show := clisShowJSON(t, opts{}, "codex")
+	var q struct {
+		Reader string `json:"reader"`
+	}
+	if err := json.Unmarshal(show["quota"], &q); err != nil || q.Reader != "codex" {
+		t.Errorf("codex clis show --json quota = %s (%v), want {\"reader\":\"codex\"}", show["quota"], err)
+	}
+	showClaude := clisShowJSON(t, opts{}, "claude")
+	if !jsonEmpty(showClaude["quota"]) {
+		t.Errorf("claude clis show --json quota = %s, want omitted", showClaude["quota"])
+	}
+	human := runEnv(t, opts{}, "clis", "show", "codex")
+	if human.exit != 0 || !strings.Contains(human.stdout, "quota:") || !strings.Contains(human.stdout, "reader: codex") {
+		t.Errorf("clis show codex human output missing quota:\n%s", human.stdout)
+	}
+}

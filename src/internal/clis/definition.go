@@ -85,6 +85,19 @@ type Chat struct {
 	Fork   []string    `yaml:"fork,omitempty" json:"fork,omitempty"`
 }
 
+// Built-in local non-secret quota readers.
+const QuotaReaderCodex = "codex"
+
+// QuotaReaders lists the closed built-in quota reader vocabulary.
+var QuotaReaders = []string{QuotaReaderCodex}
+
+// Quota says how a CLI's local non-secret quota is read: by a built-in reader
+// (Reader) or by running a local command (Argv). Exactly one is set.
+type Quota struct {
+	Reader string   `yaml:"reader,omitempty" json:"reader,omitempty"`
+	Argv   []string `yaml:"argv,omitempty" json:"argv,omitempty"`
+}
+
 // Discover says how a CLI's models are discovered: by one of the built-in
 // readers (Reader) or by running a command (Argv). Exactly one is set.
 type Discover struct {
@@ -319,6 +332,7 @@ type Definition struct {
 	ACP          *ACP      // nil when the definition carries no ACP stdio facts
 	Auth         *Auth     // nil when the definition carries no auth facts
 	Install      *Install  // nil when the definition declares no install/upgrade methods
+	Quota        *Quota    // nil when the definition declares no local non-secret quota source
 	StartPrompt  string    // "", "argument" or "flag:<name>"
 	Verified     string    // the CLI version these facts were last checked against
 
@@ -413,6 +427,7 @@ type Full struct {
 	ACP          *ACP                 `json:"acp,omitempty"`
 	Auth         *Auth                `json:"auth,omitempty"`
 	Install      *Install             `json:"install,omitempty"`
+	Quota        *Quota               `json:"quota,omitempty"`
 	StartPrompt  string               `json:"start_prompt,omitempty"`
 	Verified     string               `json:"verified,omitempty"`
 	Installed    bool                 `json:"installed"`
@@ -427,7 +442,7 @@ func (d *Definition) Full() Full {
 		Start: d.Start, Run: d.Run, Approval: d.Approval, Prompt: d.Prompt,
 		Roles: d.Roles, Can: d.Can, Env: d.Env, SkillPrefix: d.SkillPrefix,
 		Discover: d.Discover, Process: d.Process, Skills: d.Skills, Screen: d.Screen,
-		Chat: d.Chat, Events: d.Events, MCP: d.MCP, ACP: d.ACP, Auth: d.Auth, Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
+		Chat: d.Chat, Events: d.Events, MCP: d.MCP, ACP: d.ACP, Auth: d.Auth, Install: d.Install, Quota: d.Quota, StartPrompt: d.StartPrompt, Verified: d.Verified,
 	}
 }
 
@@ -458,6 +473,7 @@ type YAMLView struct {
 	ACP          *ACP                 `yaml:"acp,omitempty"`
 	Auth         *Auth                `yaml:"auth,omitempty"`
 	Install      *Install             `yaml:"install,omitempty"`
+	Quota        *Quota               `yaml:"quota,omitempty"`
 	StartPrompt  string               `yaml:"start_prompt,omitempty"`
 	Verified     string               `yaml:"verified,omitempty"`
 }
@@ -471,6 +487,6 @@ func (d *Definition) YAMLView() YAMLView {
 		Prompt: d.Prompt, Roles: d.Roles, Can: d.Can, Env: d.Env,
 		SkillPrefix: d.SkillPrefix, Discover: d.Discover, Process: d.Process,
 		Skills: d.Skills, Screen: d.Screen, Chat: d.Chat, Events: d.Events, MCP: d.MCP, ACP: d.ACP, Auth: d.Auth,
-		Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
+		Install: d.Install, Quota: d.Quota, StartPrompt: d.StartPrompt, Verified: d.Verified,
 	}
 }

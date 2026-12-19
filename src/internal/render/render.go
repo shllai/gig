@@ -24,6 +24,7 @@ import (
 	"github.com/sahil87/gig/internal/hooks"
 	"github.com/sahil87/gig/internal/install"
 	"github.com/sahil87/gig/internal/presets"
+	"github.com/sahil87/gig/internal/quota"
 	"github.com/sahil87/gig/internal/resolve"
 	"github.com/sahil87/gig/internal/roles"
 )
@@ -847,4 +848,54 @@ func AuthStatus(rows []auth.Result) string {
 		}
 	}
 	return columns([]string{"CLI", "INSTALLED", "STATUS", "METHOD", "LOGIN"}, table)
+}
+
+// Quota renders `gig quota` as aligned CLI / AVAILABLE / WINDOWS / RESET / NOTE
+// columns under a header row.
+func Quota(rows []quota.Result) string {
+	table := make([][]string, len(rows))
+	for i, r := range rows {
+		avail := "no"
+		if r.Available {
+			avail = "yes"
+		}
+		table[i] = []string{
+			EscapeCell(r.CLI),
+			avail,
+			EscapeCell(formatQuotaWindows(r.Windows)),
+			EscapeCell(orDash(r.ResetAt)),
+			EscapeCell(orDash(r.Note)),
+		}
+	}
+	return columns([]string{"CLI", "AVAILABLE", "WINDOWS", "RESET", "NOTE"}, table)
+}
+
+func formatQuotaWindows(windows []quota.Window) string {
+	if len(windows) == 0 {
+		return emptyValue
+	}
+	parts := make([]string, len(windows))
+	for i, w := range windows {
+		var segs []string
+		segs = append(segs, w.Name)
+		if w.UsedPercent != nil {
+			segs = append(segs, fmt.Sprintf("%.1f%%", *w.UsedPercent))
+		}
+		if w.WindowMinutes != nil && *w.WindowMinutes > 0 {
+			segs = append(segs, "("+formatWindowMinutes(*w.WindowMinutes)+")")
+		}
+		parts[i] = strings.Join(segs, " ")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func formatWindowMinutes(mins int) string {
+	switch {
+	case mins%1440 == 0:
+		return fmt.Sprintf("%dd", mins/1440)
+	case mins%60 == 0:
+		return fmt.Sprintf("%dh", mins/60)
+	default:
+		return fmt.Sprintf("%dm", mins)
+	}
 }

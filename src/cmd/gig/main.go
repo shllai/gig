@@ -59,7 +59,8 @@ gig is the one place that answers "which agent CLI, model and effort for this
 role, here?" so that tools (fab, hexokit) and people ask the same
 question the same way. This build can answer the question (who), start the
 agent for a role (start) or run it headless on a prompt (run), list the agent
-CLIs it knows (clis), the models each offers (models) and where each loads
+CLIs it knows (clis), authentication readiness (auth), local quota (quota),
+the models each offers (models) and where each loads
 skills from (skills), manage lifecycle hooks (events) and MCP configs (mcp),
 keep the presets
 that assign them to roles (preset), let a tool register the roles it uses
@@ -87,6 +88,7 @@ context hooks that name a preset for where you are (hook).`,
 		sw,
 		clisCmd(),
 		authCmd(),
+		quotaCmd(),
 		chatCmd(),
 		doctorCmd(),
 		skillsCmd(),
