@@ -14,8 +14,14 @@ home:
 instructions:
   user: ["${COPILOT_HOME:-~/.copilot}/copilot-instructions.md"]
   project: [.github/copilot-instructions.md, AGENTS.md, CLAUDE.md, .claude/CLAUDE.md, GEMINI.md]
-start: [copilot, --yolo, --model, "{model}", --reasoning-effort, "{effort}"]
-run: [copilot, --yolo, -s, --model, "{model}", --reasoning-effort, "{effort}"]
+start: [copilot, "{approval}", --model, "{model}", --reasoning-effort, "{effort}"]
+run: [copilot, "{approval}", -s, --model, "{model}", --reasoning-effort, "{effort}"]
+approval:
+  default: bypass
+  modes:
+    bypass: ["--yolo"]
+    ask: []
+    plan: ["--plan"]
 prompt: "flag:-p"
 can: { run: true, effort: [none, minimal, low, medium, high, xhigh, max], native: false }
 skill_prefix: "/"

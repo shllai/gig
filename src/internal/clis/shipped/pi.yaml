@@ -24,8 +24,12 @@ instructions:
 commands:
   dirs: ["${PI_CODING_AGENT_DIR:-~/.pi/agent}/prompts"]
   project: [.pi/prompts]
-start: [pi, --model, "{model}", --thinking, "{effort}"]
-run: [pi, -p, --model, "{model}", --thinking, "{effort}"]
+start: [pi, "{approval}", --model, "{model}", --thinking, "{effort}"]
+run: [pi, -p, "{approval}", --model, "{model}", --thinking, "{effort}"]
+approval:
+  default: bypass
+  modes:
+    bypass: []
 prompt: stdin
 can: { run: true, effort: [off, minimal, low, medium, high, xhigh, max], native: false }
 # Emit OSC 52 on clipboard copies even when a local display/clipboard exists,

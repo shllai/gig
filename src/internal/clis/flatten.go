@@ -50,6 +50,13 @@ func flatten(name string, entries map[string]*entry) (*Definition, error) {
 	if err := checkEvents(d.Events); err != nil {
 		return nil, err
 	}
+	if d.Approval != nil && d.Approval.Default == "" {
+		d.Approval.Default = ApprovalBypass
+	}
+	approvalCap := approvalCapabilities(d.Approval)
+	if can.Approval != nil && !approvalSetsEqual(can.Approval, approvalCap) {
+		return nil, errors.New("can.approval disagrees with approval (approval.modes decides it)")
+	}
 	resume, fork, export, imp := chatCapabilities(d.Chat)
 	if can.Resume != nil && *can.Resume != resume {
 		return nil, errors.New("can.resume disagrees with chat (chat.resume decides it)")
@@ -63,7 +70,7 @@ func flatten(name string, entries map[string]*entry) (*Definition, error) {
 	if can.Import != nil && *can.Import != imp {
 		return nil, errors.New("can.import disagrees with chat (chat.import decides it)")
 	}
-	d.Can = Can{Effort: can.Effort, Resume: resume, Fork: fork, Export: export, Import: imp, Native: deref(can.Native, false)}
+	d.Can = Can{Effort: can.Effort, Approval: approvalCap, Resume: resume, Fork: fork, Export: export, Import: imp, Native: deref(can.Native, false)}
 	// Without a headless form there is nothing to run, whatever the file says.
 	d.Can.Run = len(d.Run) > 0 && deref(can.Run, true)
 	d.Process = processDefaults(d.Process)
@@ -108,6 +115,45 @@ func finalizeChat(d *Definition) error {
 	}
 	d.chatIDRe = re
 	return checkChatShape(d.Chat)
+}
+
+// approvalCapabilities lists the declared approval modes in canonical order.
+func approvalCapabilities(a *Approval) []string {
+	if a == nil {
+		return nil
+	}
+	var out []string
+	for _, m := range ApprovalModes {
+		if _, ok := a.Modes[m]; ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func approvalSetsEqual(explicit, derived []string) bool {
+	if len(explicit) != len(derived) {
+		return false
+	}
+	seen := make(map[string]bool, len(explicit))
+	for _, m := range explicit {
+		if !slices.Contains(derived, m) || seen[m] {
+			return false
+		}
+		seen[m] = true
+	}
+	return true
+}
+
+func cloneApproval(a *Approval) *Approval {
+	if a == nil {
+		return nil
+	}
+	modes := make(map[string][]string, len(a.Modes))
+	for k, v := range a.Modes {
+		modes[k] = slices.Clone(v)
+	}
+	return &Approval{Default: a.Default, Modes: modes}
 }
 
 // chatCapabilities reports whether resume, fork, export and import are set
@@ -178,6 +224,9 @@ func overlay(d *Definition, can *rawCan, r raw) {
 	}
 	if r.Run != nil {
 		d.Run = r.Run
+	}
+	if r.Approval != nil { // absent inherits; present replaces whole
+		d.Approval = cloneApproval(r.Approval)
 	}
 	if r.Prompt != "" {
 		d.Prompt = r.Prompt
@@ -254,6 +303,9 @@ func overlay(d *Definition, can *rawCan, r raw) {
 	}
 	if r.Can.Effort != nil {
 		can.Effort = r.Can.Effort
+	}
+	if r.Can.Approval != nil {
+		can.Approval = r.Can.Approval
 	}
 	if r.Can.Resume != nil {
 		can.Resume = r.Can.Resume

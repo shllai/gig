@@ -13,8 +13,13 @@ instructions:
   project: [AGENTS.md, AGENTS.override.md]
 commands:
   dirs: ["${CODEX_HOME:-~/.codex}/prompts"]
-start: [codex, --dangerously-bypass-approvals-and-sandbox, -m, "{model}", -c, "model_reasoning_effort={effort}"]
-run: [codex, exec, --dangerously-bypass-approvals-and-sandbox, -m, "{model}", -c, "model_reasoning_effort={effort}"]
+start: [codex, "{approval}", -m, "{model}", -c, "model_reasoning_effort={effort}"]
+run: [codex, exec, "{approval}", -m, "{model}", -c, "model_reasoning_effort={effort}"]
+approval:
+  default: bypass
+  modes:
+    bypass: ["--dangerously-bypass-approvals-and-sandbox"]
+    ask: []
 prompt: stdin
 roles:
   session: { model: gpt-6.3-astra, effort: high }

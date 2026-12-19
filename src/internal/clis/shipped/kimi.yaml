@@ -14,8 +14,14 @@ instructions:
   project: [AGENTS.md, CLAUDE.md]
 commands:
   project: [.claude/commands]
-start: [kimi, --auto, -m, "{model}"]
+start: [kimi, "{approval}", -m, "{model}"]
 run: [kimi, -m, "{model}"]
+approval:
+  default: bypass
+  modes:
+    bypass: ["--auto"]
+    ask: []
+    plan: ["--plan"]
 prompt: "flag:-p"
 can: { run: true, native: false }
 skill_prefix: "/"

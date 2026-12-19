@@ -17,8 +17,13 @@ instructions:
 commands:
   dirs: ["${XDG_CONFIG_HOME:-~/.config}/opencode/commands"]
   project: [.opencode/commands]
-start: [opencode, --auto, -m, "{model}"]
-run: [opencode, run, --auto, -m, "{model}"]
+start: [opencode, "{approval}", -m, "{model}"]
+run: [opencode, run, "{approval}", -m, "{model}"]
+approval:
+  default: bypass
+  modes:
+    bypass: ["--auto"]
+    ask: []
 prompt: argument
 can: { run: true, native: false }
 skill_prefix: "/"

@@ -3,7 +3,9 @@
 package clis
 
 import (
+	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/sahil87/gig/internal/roles"
 )
@@ -28,16 +30,33 @@ type RoleEntry struct {
 	Effort string `yaml:"effort,omitempty" json:"effort,omitempty"`
 }
 
-// Can describes what a CLI supports. Resume, Fork, Export and Import are
-// derived from chat.* rather than written by a definition.
+// Closed approval-mode vocabulary.
+const (
+	ApprovalBypass = "bypass"
+	ApprovalAsk    = "ask"
+	ApprovalPlan   = "plan"
+)
+
+// ApprovalModes lists the closed vocabulary in canonical display order.
+var ApprovalModes = []string{ApprovalBypass, ApprovalAsk, ApprovalPlan}
+
+// Approval describes how an agent CLI configures permission/approval modes.
+type Approval struct {
+	Default string              `yaml:"default,omitempty" json:"default,omitempty"`
+	Modes   map[string][]string `yaml:"modes" json:"modes"`
+}
+
+// Can describes what a CLI supports. Resume, Fork, Export, Import and Approval
+// are derived from chat.* and approval.* rather than written by a definition.
 type Can struct {
-	Run    bool     `yaml:"run" json:"run"`
-	Effort []string `yaml:"effort,omitempty" json:"effort,omitempty"`
-	Resume bool     `yaml:"resume" json:"resume"`
-	Fork   bool     `yaml:"fork" json:"fork"`
-	Export bool     `yaml:"export" json:"export"`
-	Import bool     `yaml:"import" json:"import"`
-	Native bool     `yaml:"native" json:"native"`
+	Run      bool     `yaml:"run" json:"run"`
+	Effort   []string `yaml:"effort,omitempty" json:"effort,omitempty"`
+	Approval []string `yaml:"approval,omitempty" json:"approval,omitempty"`
+	Resume   bool     `yaml:"resume" json:"resume"`
+	Fork     bool     `yaml:"fork" json:"fork"`
+	Export   bool     `yaml:"export" json:"export"`
+	Import   bool     `yaml:"import" json:"import"`
+	Native   bool     `yaml:"native" json:"native"`
 }
 
 // ChatLocate says how a CLI's chats are located: a built-in reader, or the
@@ -227,6 +246,7 @@ type Definition struct {
 	Commands     *Commands     // nil when the definition declares no custom command dirs
 	Start        []string
 	Run          []string // empty when the CLI has no headless form
+	Approval     *Approval
 	Prompt       string
 	Roles        map[string]RoleEntry
 	Can          Can
@@ -249,6 +269,31 @@ type Definition struct {
 // The hard code floor is applied separately, in front of every path or argv.
 func (d *Definition) ChatIDMatches(id string) bool {
 	return d.chatIDRe != nil && d.chatIDRe.MatchString(id)
+}
+
+// DefaultApproval returns the definition's normalized default approval mode,
+// or "" when the CLI declares no approval modes.
+func (d *Definition) DefaultApproval() string {
+	if d.Approval == nil {
+		return ""
+	}
+	if d.Approval.Default != "" {
+		return d.Approval.Default
+	}
+	return ApprovalBypass
+}
+
+// ApprovalArgs returns the CLI flags for mode, or an error if the CLI declares
+// no approval modes or does not support mode.
+func (d *Definition) ApprovalArgs(mode string) ([]string, error) {
+	if d.Approval == nil {
+		return nil, fmt.Errorf("CLI %q does not declare approval modes", d.Name)
+	}
+	args, ok := d.Approval.Modes[mode]
+	if !ok {
+		return nil, fmt.Errorf("CLI %q does not support approval mode %q (supported: %s)", d.Name, mode, strings.Join(d.Can.Approval, ", "))
+	}
+	return args, nil
 }
 
 // RoleEntry returns the role's entry, or its parent's when the role has no entry.
@@ -292,6 +337,7 @@ type Full struct {
 	Commands     *Commands            `json:"commands,omitempty"`
 	Start        []string             `json:"start"`
 	Run          []string             `json:"run,omitempty"`
+	Approval     *Approval            `json:"approval,omitempty"`
 	Prompt       string               `json:"prompt"`
 	Roles        map[string]RoleEntry `json:"roles"`
 	Can          Can                  `json:"can"`
@@ -315,7 +361,7 @@ func (d *Definition) Full() Full {
 		Name: d.Name, Source: d.Source, Path: d.Path, Description: d.Description,
 		Extends: d.Extends, Meta: d.Meta, Home: d.Home,
 		Instructions: d.Instructions, Commands: d.Commands,
-		Start: d.Start, Run: d.Run, Prompt: d.Prompt,
+		Start: d.Start, Run: d.Run, Approval: d.Approval, Prompt: d.Prompt,
 		Roles: d.Roles, Can: d.Can, Env: d.Env, SkillPrefix: d.SkillPrefix,
 		Discover: d.Discover, Process: d.Process, Skills: d.Skills, Screen: d.Screen,
 		Chat: d.Chat, Events: d.Events, Auth: d.Auth, StartPrompt: d.StartPrompt, Verified: d.Verified,
@@ -333,6 +379,7 @@ type YAMLView struct {
 	Commands     *Commands            `yaml:"commands,omitempty"`
 	Start        []string             `yaml:"start"`
 	Run          []string             `yaml:"run,omitempty"`
+	Approval     *Approval            `yaml:"approval,omitempty"`
 	Prompt       string               `yaml:"prompt"`
 	Roles        map[string]RoleEntry `yaml:"roles,omitempty"`
 	Can          Can                  `yaml:"can"`
@@ -354,7 +401,7 @@ func (d *Definition) YAMLView() YAMLView {
 	return YAMLView{
 		Description: d.Description, Extends: d.Extends,
 		Meta: d.Meta, Home: d.Home, Instructions: d.Instructions, Commands: d.Commands,
-		Start: d.Start, Run: d.Run,
+		Start: d.Start, Run: d.Run, Approval: d.Approval,
 		Prompt: d.Prompt, Roles: d.Roles, Can: d.Can, Env: d.Env,
 		SkillPrefix: d.SkillPrefix, Discover: d.Discover, Process: d.Process,
 		Skills: d.Skills, Screen: d.Screen, Chat: d.Chat, Events: d.Events, Auth: d.Auth,

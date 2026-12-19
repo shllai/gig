@@ -14,8 +14,14 @@ instructions:
 commands:
   dirs: ["${CLAUDE_CONFIG_DIR:-~/.claude}/commands"]
   project: [.claude/commands]
-start: [claude, --permission-mode, bypassPermissions, -n, "{dir}", --model, "{model}", --effort, "{effort}"]
-run: [claude, -p, --permission-mode, bypassPermissions, --model, "{model}", --effort, "{effort}"]
+start: [claude, "{approval}", -n, "{dir}", --model, "{model}", --effort, "{effort}"]
+run: [claude, -p, "{approval}", --model, "{model}", --effort, "{effort}"]
+approval:
+  default: bypass
+  modes:
+    bypass: ["--permission-mode", "bypassPermissions"]
+    ask: []
+    plan: ["--permission-mode", "plan"]
 prompt: stdin
 roles:
   session: { model: opus, effort: high }
