@@ -1,4 +1,6 @@
-package mcp
+// Package jsonedit implements an order-preserving JSON parser, tree editor,
+// bounded encoder, and canonical comparator without HTML escaping.
+package jsonedit
 
 import (
 	"encoding/json"
@@ -9,28 +11,32 @@ import (
 	"strings"
 )
 
-type jkind int
+// Kind identifies a JSON node kind.
+type Kind int
 
 const (
-	jScalar jkind = iota
-	jObject
-	jArray
+	Scalar Kind = iota
+	Object
+	Array
 )
 
-type jnode struct {
-	kind    jkind
-	raw     string
-	members []jmember
-	elems   []*jnode
+// Member is one key/value pair inside a JSON Object node.
+type Member struct {
+	KeyRaw string
+	Key    string // decoded key for matching
+	Val    *Node
 }
 
-type jmember struct {
-	keyRaw string
-	key    string
-	val    *jnode
+// Node is one value in an order-preserving JSON tree.
+type Node struct {
+	Kind    Kind
+	Raw     string // Scalar: exact source text
+	Members []Member
+	Elems   []*Node
 }
 
-func jsonQuote(s string) string {
+// Quote renders s as a JSON string without HTML escaping (preserving &, <, >).
+func Quote(s string) string {
 	var b strings.Builder
 	b.WriteByte('"')
 	for _, r := range s {
@@ -57,49 +63,89 @@ func jsonQuote(s string) string {
 	return b.String()
 }
 
-func strNode(s string) *jnode { return &jnode{kind: jScalar, raw: jsonQuote(s)} }
-func objNode() *jnode         { return &jnode{kind: jObject} }
-func arrNode() *jnode         { return &jnode{kind: jArray} }
+// Str constructs a string Scalar node.
+func Str(s string) *Node { return &Node{Kind: Scalar, Raw: Quote(s)} }
 
-func (n *jnode) get(key string) *jnode {
-	if n == nil || n.kind != jObject {
+// Raw constructs a Scalar node from raw JSON literal text.
+func Raw(s string) *Node { return &Node{Kind: Scalar, Raw: s} }
+
+// Obj constructs an empty Object node.
+func Obj() *Node { return &Node{Kind: Object} }
+
+// Arr constructs an empty Array node.
+func Arr() *Node { return &Node{Kind: Array} }
+
+// Get returns the member named key on an Object node, or nil.
+func (n *Node) Get(key string) *Node {
+	if n == nil || n.Kind != Object {
 		return nil
 	}
-	for _, m := range n.members {
-		if m.key == key {
-			return m.val
+	for _, m := range n.Members {
+		if m.Key == key {
+			return m.Val
 		}
 	}
 	return nil
 }
 
-func (n *jnode) set(key string, val *jnode) {
-	for i := range n.members {
-		if n.members[i].key == key {
-			n.members[i].val = val
+// Set replaces key's value in place or appends it, preserving key order.
+func (n *Node) Set(key string, val *Node) {
+	for i := range n.Members {
+		if n.Members[i].Key == key {
+			n.Members[i].Val = val
 			return
 		}
 	}
-	n.members = append(n.members, jmember{keyRaw: jsonQuote(key), key: key, val: val})
+	n.Members = append(n.Members, Member{KeyRaw: Quote(key), Key: key, Val: val})
 }
 
-func (n *jnode) del(key string) bool {
-	for i := range n.members {
-		if n.members[i].key == key {
-			n.members = append(n.members[:i], n.members[i+1:]...)
+// Del removes key from an Object node and reports whether it was present.
+func (n *Node) Del(key string) bool {
+	for i := range n.Members {
+		if n.Members[i].Key == key {
+			n.Members = append(n.Members[:i], n.Members[i+1:]...)
 			return true
 		}
 	}
 	return false
 }
 
-type jsonParser struct {
+// ScalarString decodes a string Scalar node, returning "" for non-strings.
+func (n *Node) ScalarString() string {
+	if n == nil || n.Kind != Scalar || !strings.HasPrefix(n.Raw, `"`) {
+		return ""
+	}
+	var s string
+	if json.Unmarshal([]byte(n.Raw), &s) != nil {
+		return ""
+	}
+	return s
+}
+
+// StringArray decodes an Array node whose elements are all string scalars.
+func (n *Node) StringArray() ([]string, bool) {
+	if n == nil || n.Kind != Array {
+		return nil, false
+	}
+	out := make([]string, 0, len(n.Elems))
+	for _, el := range n.Elems {
+		if el.Kind != Scalar || !strings.HasPrefix(el.Raw, `"`) {
+			return nil, false
+		}
+		out = append(out, el.ScalarString())
+	}
+	return out, true
+}
+
+type parser struct {
 	data []byte
 	i    int
 }
 
-func parseJSON(data []byte) (*jnode, error) {
-	p := &jsonParser{data: data}
+// Parse parses a JSON document into an order-preserving Node tree, refusing
+// duplicate object members and trailing garbage.
+func Parse(data []byte) (*Node, error) {
+	p := &parser{data: data}
 	p.skipWS()
 	n, err := p.value()
 	if err != nil {
@@ -107,12 +153,27 @@ func parseJSON(data []byte) (*jnode, error) {
 	}
 	p.skipWS()
 	if p.i != len(p.data) {
-		return nil, fmt.Errorf("unexpected data after top-level JSON value at byte %d", p.i)
+		return nil, fmt.Errorf("unexpected data after the top-level JSON value at byte %d", p.i)
 	}
 	return n, nil
 }
 
-func (p *jsonParser) skipWS() {
+// ParseEmptyObject parses body as a JSON object, treating empty or whitespace as `{}`.
+func ParseEmptyObject(body string) (*Node, error) {
+	if strings.TrimSpace(body) == "" {
+		return Obj(), nil
+	}
+	n, err := Parse([]byte(body))
+	if err != nil {
+		return nil, err
+	}
+	if n.Kind != Object {
+		return nil, errors.New("the top-level JSON value is not an object")
+	}
+	return n, nil
+}
+
+func (p *parser) skipWS() {
 	for p.i < len(p.data) {
 		switch p.data[p.i] {
 		case ' ', '\t', '\n', '\r':
@@ -123,7 +184,7 @@ func (p *jsonParser) skipWS() {
 	}
 }
 
-func (p *jsonParser) value() (*jnode, error) {
+func (p *parser) value() (*Node, error) {
 	if p.i >= len(p.data) {
 		return nil, fmt.Errorf("unexpected end of input at byte %d", p.i)
 	}
@@ -139,7 +200,7 @@ func (p *jsonParser) value() (*jnode, error) {
 	}
 }
 
-func (p *jsonParser) str() (*jnode, error) {
+func (p *parser) str() (*Node, error) {
 	start := p.i
 	p.i++
 	for p.i < len(p.data) {
@@ -150,7 +211,7 @@ func (p *jsonParser) str() (*jnode, error) {
 			}
 		case b == '"':
 			p.i++
-			return &jnode{kind: jScalar, raw: string(p.data[start:p.i])}, nil
+			return &Node{Kind: Scalar, Raw: string(p.data[start:p.i])}, nil
 		case b < 0x20:
 			return nil, fmt.Errorf("unescaped control character at byte %d", p.i)
 		default:
@@ -160,7 +221,7 @@ func (p *jsonParser) str() (*jnode, error) {
 	return nil, fmt.Errorf("unterminated string starting at byte %d", start)
 }
 
-func (p *jsonParser) escape() error {
+func (p *parser) escape() error {
 	if p.i+1 >= len(p.data) {
 		return fmt.Errorf("unterminated escape at byte %d", p.i)
 	}
@@ -184,9 +245,9 @@ func (p *jsonParser) escape() error {
 	return fmt.Errorf("invalid escape at byte %d", p.i)
 }
 
-var jsonNumberRE = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
+var numberRE = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?$`)
 
-func (p *jsonParser) literal() (*jnode, error) {
+func (p *parser) literal() (*Node, error) {
 	start := p.i
 	for p.i < len(p.data) {
 		switch p.data[p.i] {
@@ -201,16 +262,16 @@ done:
 	case "":
 		return nil, fmt.Errorf("unexpected character at byte %d", start)
 	case "true", "false", "null":
-		return &jnode{kind: jScalar, raw: raw}, nil
+		return &Node{Kind: Scalar, Raw: raw}, nil
 	}
-	if !jsonNumberRE.MatchString(raw) {
+	if !numberRE.MatchString(raw) {
 		return nil, fmt.Errorf("invalid JSON literal at byte %d", start)
 	}
-	return &jnode{kind: jScalar, raw: raw}, nil
+	return &Node{Kind: Scalar, Raw: raw}, nil
 }
 
-func (p *jsonParser) object() (*jnode, error) {
-	n := objNode()
+func (p *parser) object() (*Node, error) {
+	n := Obj()
 	p.i++
 	p.skipWS()
 	if p.i < len(p.data) && p.data[p.i] == '}' {
@@ -229,7 +290,7 @@ func (p *jsonParser) object() (*jnode, error) {
 			return nil, err
 		}
 		var decoded string
-		if err := json.Unmarshal([]byte(key.raw), &decoded); err != nil {
+		if err := json.Unmarshal([]byte(key.Raw), &decoded); err != nil {
 			return nil, fmt.Errorf("invalid object key at byte %d: %w", keyStart, err)
 		}
 		if seen[decoded] {
@@ -246,7 +307,7 @@ func (p *jsonParser) object() (*jnode, error) {
 		if err != nil {
 			return nil, err
 		}
-		n.members = append(n.members, jmember{keyRaw: key.raw, key: decoded, val: val})
+		n.Members = append(n.Members, Member{KeyRaw: key.Raw, Key: decoded, Val: val})
 		p.skipWS()
 		if p.i >= len(p.data) {
 			return nil, fmt.Errorf("unterminated object at byte %d", p.i)
@@ -263,8 +324,8 @@ func (p *jsonParser) object() (*jnode, error) {
 	}
 }
 
-func (p *jsonParser) array() (*jnode, error) {
-	n := arrNode()
+func (p *parser) array() (*Node, error) {
+	n := Arr()
 	p.i++
 	p.skipWS()
 	if p.i < len(p.data) && p.data[p.i] == ']' {
@@ -277,7 +338,7 @@ func (p *jsonParser) array() (*jnode, error) {
 		if err != nil {
 			return nil, err
 		}
-		n.elems = append(n.elems, v)
+		n.Elems = append(n.Elems, v)
 		p.skipWS()
 		if p.i >= len(p.data) {
 			return nil, fmt.Errorf("unterminated array at byte %d", p.i)
@@ -294,7 +355,8 @@ func (p *jsonParser) array() (*jnode, error) {
 	}
 }
 
-func detectIndent(data []byte) string {
+// DetectIndent returns the indent unit of the first indented line, or two spaces.
+func DetectIndent(data []byte) string {
 	for _, line := range strings.Split(string(data), "\n") {
 		if line == "" {
 			continue
@@ -310,13 +372,13 @@ func detectIndent(data []byte) string {
 	return "  "
 }
 
-type jsonWriter struct {
+type writer struct {
 	b    strings.Builder
 	max  int
 	over bool
 }
 
-func (w *jsonWriter) writeString(s string) {
+func (w *writer) writeString(s string) {
 	if w.over {
 		return
 	}
@@ -327,7 +389,7 @@ func (w *jsonWriter) writeString(s string) {
 	w.b.WriteString(s)
 }
 
-func (w *jsonWriter) writeByte(c byte) {
+func (w *writer) writeByte(c byte) {
 	if w.over {
 		return
 	}
@@ -338,52 +400,54 @@ func (w *jsonWriter) writeByte(c byte) {
 	w.b.WriteByte(c)
 }
 
-func encodeJSON(n *jnode, unit string, trailingNewline bool) ([]byte, error) {
-	w := &jsonWriter{max: MaxConfigSize}
+// Encode renders n with unit indentation and optional trailing newline,
+// refusing output larger than maxBytes when maxBytes > 0.
+func Encode(n *Node, unit string, trailingNewline bool, maxBytes int) ([]byte, error) {
+	w := &writer{max: maxBytes}
 	encodeNode(n, unit, 0, w)
 	if trailingNewline {
 		w.writeByte('\n')
 	}
 	if w.over {
-		return nil, fmt.Errorf("the formatted config would be larger than %d bytes; refusing", MaxConfigSize)
+		return nil, fmt.Errorf("the formatted config would be larger than %d bytes; refusing", maxBytes)
 	}
 	return []byte(w.b.String()), nil
 }
 
-func encodeNode(n *jnode, unit string, depth int, w *jsonWriter) {
+func encodeNode(n *Node, unit string, depth int, w *writer) {
 	pad := strings.Repeat(unit, depth+1)
 	closePad := strings.Repeat(unit, depth)
-	switch n.kind {
-	case jScalar:
-		w.writeString(n.raw)
-	case jObject:
-		if len(n.members) == 0 {
+	switch n.Kind {
+	case Scalar:
+		w.writeString(n.Raw)
+	case Object:
+		if len(n.Members) == 0 {
 			w.writeString("{}")
 			return
 		}
 		w.writeString("{\n")
-		for i, m := range n.members {
+		for i, m := range n.Members {
 			w.writeString(pad)
-			w.writeString(m.keyRaw)
+			w.writeString(m.KeyRaw)
 			w.writeString(": ")
-			encodeNode(m.val, unit, depth+1, w)
-			if i < len(n.members)-1 {
+			encodeNode(m.Val, unit, depth+1, w)
+			if i < len(n.Members)-1 {
 				w.writeByte(',')
 			}
 			w.writeByte('\n')
 		}
 		w.writeString(closePad)
 		w.writeByte('}')
-	case jArray:
-		if len(n.elems) == 0 {
+	case Array:
+		if len(n.Elems) == 0 {
 			w.writeString("[]")
 			return
 		}
 		w.writeString("[\n")
-		for i, e := range n.elems {
+		for i, e := range n.Elems {
 			w.writeString(pad)
 			encodeNode(e, unit, depth+1, w)
-			if i < len(n.elems)-1 {
+			if i < len(n.Elems)-1 {
 				w.writeByte(',')
 			}
 			w.writeByte('\n')
@@ -393,46 +457,9 @@ func encodeNode(n *jnode, unit string, depth int, w *jsonWriter) {
 	}
 }
 
-func parseEmptyObject(body string) (*jnode, error) {
-	if strings.TrimSpace(body) == "" {
-		return objNode(), nil
-	}
-	n, err := parseJSON([]byte(body))
-	if err != nil {
-		return nil, err
-	}
-	if n.kind != jObject {
-		return nil, errors.New("top-level JSON value is not an object")
-	}
-	return n, nil
-}
-
-func scalarString(n *jnode) string {
-	if n == nil || n.kind != jScalar || !strings.HasPrefix(n.raw, `"`) {
-		return ""
-	}
-	var s string
-	if json.Unmarshal([]byte(n.raw), &s) != nil {
-		return ""
-	}
-	return s
-}
-
-func stringArray(n *jnode) ([]string, bool) {
-	if n == nil || n.kind != jArray {
-		return nil, false
-	}
-	out := make([]string, 0, len(n.elems))
-	for _, el := range n.elems {
-		if el.kind != jScalar || !strings.HasPrefix(el.raw, `"`) {
-			return nil, false
-		}
-		out = append(out, scalarString(el))
-	}
-	return out, true
-}
-
-func canonicalNode(n *jnode) string {
+// Canonical renders n as a key-order-insensitive canonical string over decoded
+// typed JSON values.
+func Canonical(n *Node) string {
 	var b strings.Builder
 	writeCanonical(&b, n)
 	return b.String()
@@ -446,32 +473,32 @@ func canonicalScalar(raw string) string {
 	if json.Unmarshal([]byte(raw), &s) != nil {
 		return raw
 	}
-	return jsonQuote(s)
+	return Quote(s)
 }
 
-func writeCanonical(b *strings.Builder, n *jnode) {
+func writeCanonical(b *strings.Builder, n *Node) {
 	if n == nil {
 		return
 	}
-	switch n.kind {
-	case jScalar:
-		b.WriteString(canonicalScalar(n.raw))
-	case jObject:
-		members := append([]jmember(nil), n.members...)
-		sort.SliceStable(members, func(i, j int) bool { return members[i].key < members[j].key })
+	switch n.Kind {
+	case Scalar:
+		b.WriteString(canonicalScalar(n.Raw))
+	case Object:
+		members := append([]Member(nil), n.Members...)
+		sort.SliceStable(members, func(i, j int) bool { return members[i].Key < members[j].Key })
 		b.WriteByte('{')
 		for i, m := range members {
 			if i > 0 {
 				b.WriteByte(',')
 			}
-			b.WriteString(jsonQuote(m.key))
+			b.WriteString(Quote(m.Key))
 			b.WriteByte(':')
-			writeCanonical(b, m.val)
+			writeCanonical(b, m.Val)
 		}
 		b.WriteByte('}')
-	case jArray:
+	case Array:
 		b.WriteByte('[')
-		for i, e := range n.elems {
+		for i, e := range n.Elems {
 			if i > 0 {
 				b.WriteByte(',')
 			}

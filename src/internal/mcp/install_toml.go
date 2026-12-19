@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sahil87/gig/internal/clis"
+	"github.com/sahil87/gig/internal/tomledit"
 )
 
 type tomlInstaller struct{}
@@ -31,7 +32,7 @@ type tomlServerData struct {
 	spans      []tomlTableSpan
 }
 
-func scanTOMLTableSpans(lines []string, ctx tomlContext) []tomlTableSpan {
+func scanTOMLTableSpans(lines []string, ctx tomledit.Context) []tomlTableSpan {
 	type hdr struct {
 		line    int
 		parts   []string
@@ -39,10 +40,10 @@ func scanTOMLTableSpans(lines []string, ctx tomlContext) []tomlTableSpan {
 	}
 	var hdrs []hdr
 	for i, line := range lines {
-		if !ctx.topLevel[i] {
+		if !ctx.TopLevel[i] {
 			continue
 		}
-		parts, isArray, ok := parseTOMLTableHeaderParts(line)
+		parts, isArray, ok := tomledit.ParseTableHeaderParts(line)
 		if ok {
 			hdrs = append(hdrs, hdr{i, parts, isArray})
 		}
@@ -55,7 +56,7 @@ func scanTOMLTableSpans(lines []string, ctx tomlContext) []tomlTableSpan {
 		}
 		bodyEnd := h.line + 1
 		for l := h.line + 1; l < end; l++ {
-			if !ctx.topLevel[l] {
+			if !ctx.TopLevel[l] {
 				continue
 			}
 			trimmed := strings.TrimLeft(lines[l], " \t")
@@ -63,7 +64,7 @@ func scanTOMLTableSpans(lines []string, ctx tomlContext) []tomlTableSpan {
 				continue
 			}
 			nextTop := l + 1
-			for nextTop < end && !ctx.topLevel[nextTop] {
+			for nextTop < end && !ctx.TopLevel[nextTop] {
 				nextTop++
 			}
 			bodyEnd = nextTop
@@ -73,7 +74,7 @@ func scanTOMLTableSpans(lines []string, ctx tomlContext) []tomlTableSpan {
 	return spans
 }
 
-func parseTOMLServers(lines []string, ctx tomlContext, dotKey string) (order []string, data map[string]*tomlServerData, err error) {
+func parseTOMLServers(lines []string, ctx tomledit.Context, dotKey string) (order []string, data map[string]*tomlServerData, err error) {
 	keyParts := strings.Split(dotKey, ".")
 	spans := scanTOMLTableSpans(lines, ctx)
 	data = map[string]*tomlServerData{}
@@ -93,14 +94,14 @@ func parseTOMLServers(lines []string, ctx tomlContext, dotKey string) (order []s
 		firstHeader = spans[0].start
 	}
 	for i := 0; i < firstHeader; i++ {
-		if !ctx.topLevel[i] {
+		if !ctx.TopLevel[i] {
 			continue
 		}
 		trimmed := strings.TrimLeft(lines[i], " \t")
 		if trimmed == "" || trimmed[0] == '#' {
 			continue
 		}
-		parts, rest, kok, kerr := parseTOMLKeyParts(trimmed)
+		parts, rest, kok, kerr := tomledit.ParseKeyParts(trimmed)
 		if kerr != nil || !kok || !strings.HasPrefix(strings.TrimLeft(rest, " \t"), "=") {
 			continue
 		}
@@ -115,10 +116,7 @@ func parseTOMLServers(lines []string, ctx tomlContext, dotKey string) (order []s
 			continue
 		}
 		if len(sp.parts) == len(keyParts) {
-			// Direct keys inside [mcp_servers]
-			if err := parseDirectKeyTable(lines, ctx, sp, ensure); err != nil {
-				return nil, nil, err
-			}
+			parseDirectKeyTable(lines, ctx, sp, ensure)
 			continue
 		}
 		srvName := sp.parts[len(keyParts)]
@@ -139,16 +137,16 @@ func parseTOMLServers(lines []string, ctx tomlContext, dotKey string) (order []s
 	return order, data, nil
 }
 
-func parseDirectKeyTable(lines []string, ctx tomlContext, sp tomlTableSpan, ensure func(string) *tomlServerData) error {
+func parseDirectKeyTable(lines []string, ctx tomledit.Context, sp tomlTableSpan, ensure func(string) *tomlServerData) {
 	for i := sp.start + 1; i < sp.end; i++ {
-		if !ctx.topLevel[i] {
+		if !ctx.TopLevel[i] {
 			continue
 		}
 		trimmed := strings.TrimLeft(lines[i], " \t")
 		if trimmed == "" || trimmed[0] == '#' {
 			continue
 		}
-		parts, rest, kok, kerr := parseTOMLKeyParts(trimmed)
+		parts, rest, kok, kerr := tomledit.ParseKeyParts(trimmed)
 		if kerr != nil || !kok {
 			continue
 		}
@@ -159,26 +157,25 @@ func parseDirectKeyTable(lines []string, ctx tomlContext, sp tomlTableSpan, ensu
 		d := ensure(parts[0])
 		d.extraKeys = true
 		if len(parts) == 1 {
-			if kv, _, ok := parseTOMLInlineTable(rest[1:]); ok {
+			if kv, _, ok := tomledit.ParseInlineTable(rest[1:]); ok {
 				if owner := kv[OwnerField]; owner != "" {
 					d.owner = owner
 				}
 			}
 		}
 	}
-	return nil
 }
 
-func parseServerMainTable(lines []string, ctx tomlContext, sp tomlTableSpan, d *tomlServerData) {
+func parseServerMainTable(lines []string, ctx tomledit.Context, sp tomlTableSpan, d *tomlServerData) {
 	for i := sp.start + 1; i < sp.end; i++ {
-		if !ctx.topLevel[i] {
+		if !ctx.TopLevel[i] {
 			continue
 		}
 		trimmed := strings.TrimLeft(lines[i], " \t")
 		if trimmed == "" || trimmed[0] == '#' {
 			continue
 		}
-		parts, rest, kok, kerr := parseTOMLKeyParts(trimmed)
+		parts, rest, kok, kerr := tomledit.ParseKeyParts(trimmed)
 		if kerr != nil || !kok {
 			continue
 		}
@@ -190,30 +187,30 @@ func parseServerMainTable(lines []string, ctx tomlContext, sp tomlTableSpan, d *
 		key := strings.Join(parts, ".")
 		switch key {
 		case OwnerField:
-			if v, ok := decodeTOMLSingleString(valText); ok {
+			if v, ok := tomledit.DecodeSingleString(valText); ok {
 				d.owner = v
 			}
 		case "command":
-			if v, ok := decodeTOMLSingleString(valText); ok {
+			if v, ok := tomledit.DecodeSingleString(valText); ok {
 				d.command = v
 			} else {
 				d.extraKeys = true
 			}
 		case "args":
 			d.hasArgs = true
-			if arr, ok := parseTOMLStringArray(lines, i, valText); ok {
+			if arr, ok := tomledit.ParseStringArray(lines, i, valText); ok {
 				d.args = arr
 			} else {
 				d.extraKeys = true
 			}
 		case "url":
-			if v, ok := decodeTOMLSingleString(valText); ok {
+			if v, ok := tomledit.DecodeSingleString(valText); ok {
 				d.url = v
 			} else {
 				d.extraKeys = true
 			}
 		case "env":
-			if kv, keys, ok := parseTOMLInlineTable(valText); ok {
+			if kv, keys, ok := tomledit.ParseInlineTable(valText); ok {
 				for _, k := range keys {
 					d.envKeys = append(d.envKeys, k)
 					if v, has := kv[k]; has {
@@ -221,9 +218,9 @@ func parseServerMainTable(lines []string, ctx tomlContext, sp tomlTableSpan, d *
 					}
 				}
 			}
-			d.extraKeys = true // inline env differs from [mcp_servers.<name>.env] subtable
+			d.extraKeys = true
 		case "headers", "http_headers":
-			if _, keys, ok := parseTOMLInlineTable(valText); ok {
+			if _, keys, ok := tomledit.ParseInlineTable(valText); ok {
 				d.headerKeys = append(d.headerKeys, keys...)
 			}
 			d.extraKeys = true
@@ -233,16 +230,16 @@ func parseServerMainTable(lines []string, ctx tomlContext, sp tomlTableSpan, d *
 	}
 }
 
-func parseServerEnvTable(lines []string, ctx tomlContext, sp tomlTableSpan, d *tomlServerData) {
+func parseServerEnvTable(lines []string, ctx tomledit.Context, sp tomlTableSpan, d *tomlServerData) {
 	for i := sp.start + 1; i < sp.end; i++ {
-		if !ctx.topLevel[i] {
+		if !ctx.TopLevel[i] {
 			continue
 		}
 		trimmed := strings.TrimLeft(lines[i], " \t")
 		if trimmed == "" || trimmed[0] == '#' {
 			continue
 		}
-		parts, rest, kok, kerr := parseTOMLKeyParts(trimmed)
+		parts, rest, kok, kerr := tomledit.ParseKeyParts(trimmed)
 		if kerr != nil || !kok || len(parts) != 1 {
 			continue
 		}
@@ -252,7 +249,7 @@ func parseServerEnvTable(lines []string, ctx tomlContext, sp tomlTableSpan, d *t
 		}
 		k := parts[0]
 		d.envKeys = append(d.envKeys, k)
-		if v, ok := decodeTOMLSingleString(rest[1:]); ok {
+		if v, ok := tomledit.DecodeSingleString(rest[1:]); ok {
 			d.env[k] = v
 		} else {
 			d.extraKeys = true
@@ -260,16 +257,17 @@ func parseServerEnvTable(lines []string, ctx tomlContext, sp tomlTableSpan, d *t
 	}
 }
 
-func parseServerHeadersTable(lines []string, ctx tomlContext, sp tomlTableSpan, d *tomlServerData) {
+func parseServerHeadersTable(lines []string, ctx tomledit.Context, sp tomlTableSpan, d *tomlServerData) {
+	d.extraKeys = true
 	for i := sp.start + 1; i < sp.end; i++ {
-		if !ctx.topLevel[i] {
+		if !ctx.TopLevel[i] {
 			continue
 		}
 		trimmed := strings.TrimLeft(lines[i], " \t")
 		if trimmed == "" || trimmed[0] == '#' {
 			continue
 		}
-		parts, rest, kok, kerr := parseTOMLKeyParts(trimmed)
+		parts, rest, kok, kerr := tomledit.ParseKeyParts(trimmed)
 		if kerr != nil || !kok || len(parts) != 1 {
 			continue
 		}
@@ -285,11 +283,11 @@ func formatTOMLServerHeader(dotKey, name string, sub ...string) string {
 	segs := strings.Split(dotKey, ".")
 	parts := make([]string, 0, len(segs)+1+len(sub))
 	for _, s := range segs {
-		parts = append(parts, formatTOMLKey(s))
+		parts = append(parts, tomledit.FormatKey(s))
 	}
-	parts = append(parts, formatTOMLKey(name))
+	parts = append(parts, tomledit.FormatKey(name))
 	for _, s := range sub {
-		parts = append(parts, formatTOMLKey(s))
+		parts = append(parts, tomledit.FormatKey(s))
 	}
 	return "[" + strings.Join(parts, ".") + "]"
 }
@@ -299,18 +297,18 @@ func renderTOMLServerBlock(dotKey, name, tool string, spec ServerSpec) string {
 	b.WriteString(formatTOMLServerHeader(dotKey, name) + "\n")
 	switch spec.Transport {
 	case TransportStdio:
-		fmt.Fprintf(&b, "command = %s\n", tomlBasicString(spec.Argv[0]))
+		fmt.Fprintf(&b, "command = %s\n", tomledit.BasicString(spec.Argv[0]))
 		if len(spec.Argv) > 1 {
 			elems := make([]string, len(spec.Argv)-1)
 			for i, a := range spec.Argv[1:] {
-				elems[i] = tomlBasicString(a)
+				elems[i] = tomledit.BasicString(a)
 			}
 			fmt.Fprintf(&b, "args = [%s]\n", strings.Join(elems, ", "))
 		}
 	case TransportHTTP:
-		fmt.Fprintf(&b, "url = %s\n", tomlBasicString(spec.URL))
+		fmt.Fprintf(&b, "url = %s\n", tomledit.BasicString(spec.URL))
 	}
-	fmt.Fprintf(&b, "%s = %s\n", OwnerField, tomlBasicString(tool))
+	fmt.Fprintf(&b, "%s = %s\n", OwnerField, tomledit.BasicString(tool))
 	if len(spec.Env) > 0 {
 		b.WriteString("\n" + formatTOMLServerHeader(dotKey, name, "env") + "\n")
 		keys := make([]string, 0, len(spec.Env))
@@ -319,13 +317,13 @@ func renderTOMLServerBlock(dotKey, name, tool string, spec ServerSpec) string {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			fmt.Fprintf(&b, "%s = %s\n", formatTOMLKey(k), tomlBasicString(spec.Env[k]))
+			fmt.Fprintf(&b, "%s = %s\n", tomledit.FormatKey(k), tomledit.BasicString(spec.Env[k]))
 		}
 	}
 	return b.String()
 }
 
-func tomlCanonicalKey(owner, command string, args []string, url string, env map[string]string, extra bool) string {
+func tomlCanonicalKey(owner, command string, hasArgs bool, args []string, url string, env map[string]string, extra bool) string {
 	if extra {
 		return "\x00extra"
 	}
@@ -333,6 +331,12 @@ func tomlCanonicalKey(owner, command string, args []string, url string, env map[
 	b.WriteString(owner)
 	b.WriteByte(0)
 	b.WriteString(command)
+	b.WriteByte(0)
+	if hasArgs {
+		b.WriteByte('1')
+	} else {
+		b.WriteByte('0')
+	}
 	b.WriteByte(0)
 	for _, a := range args {
 		b.WriteString(a)
@@ -360,9 +364,9 @@ func tomlCanonicalKey(owner, command string, args []string, url string, env map[
 func desiredTOMLKey(tool string, spec ServerSpec) string {
 	switch spec.Transport {
 	case TransportStdio:
-		return tomlCanonicalKey(tool, spec.Argv[0], spec.Argv[1:], "", spec.Env, false)
+		return tomlCanonicalKey(tool, spec.Argv[0], len(spec.Argv) > 1, spec.Argv[1:], "", spec.Env, false)
 	case TransportHTTP:
-		return tomlCanonicalKey(tool, "", nil, spec.URL, spec.Env, false)
+		return tomlCanonicalKey(tool, "", false, nil, spec.URL, spec.Env, false)
 	default:
 		return "\x00unknown"
 	}
@@ -397,16 +401,16 @@ func (d *tomlServerData) toPresentEntry(name string) presentEntry {
 	return presentEntry{
 		Summary: summary,
 		Owner:   d.owner,
-		RawKey:  tomlCanonicalKey(d.owner, d.command, d.args, d.url, d.env, d.extraKeys),
+		RawKey:  tomlCanonicalKey(d.owner, d.command, d.hasArgs, d.args, d.url, d.env, d.extraKeys),
 	}
 }
 
 func removeTOMLSpans(content string, spans []tomlTableSpan) (next string, insertAt int, parts []string, style string) {
-	parts = tomlParts(content)
-	style = tomlTermStyle(parts)
+	parts = tomledit.Parts(content)
+	style = tomledit.TermStyle(parts)
 	lines := make([]string, len(parts))
 	for i, p := range parts {
-		lines[i] = tomlLineText(p)
+		lines[i] = tomledit.LineText(p)
 	}
 	drop := make([]bool, len(parts))
 	insertOriginal := -1
@@ -418,18 +422,16 @@ func removeTOMLSpans(content string, spans []tomlTableSpan) (next string, insert
 			drop[i] = true
 		}
 	}
-	// If any removed span was at the end of the file (nothing non-blank after it),
-	// drop blank lines immediately preceding it so removal restores EOF cleanly.
 	for _, sp := range spans {
 		hasAfter := false
 		for i := sp.bodyEnd; i < len(parts); i++ {
-			if !drop[i] && !isBlankTOML(lines[i]) {
+			if !drop[i] && !tomledit.IsBlank(lines[i]) {
 				hasAfter = true
 				break
 			}
 		}
 		if !hasAfter {
-			for i := sp.start - 1; i >= 0 && !drop[i] && isBlankTOML(lines[i]); i-- {
+			for i := sp.start - 1; i >= 0 && !drop[i] && tomledit.IsBlank(lines[i]); i-- {
 				drop[i] = true
 			}
 		}
@@ -440,7 +442,7 @@ func removeTOMLSpans(content string, spans []tomlTableSpan) (next string, insert
 			keep = append(keep, i)
 		}
 	}
-	keep = collapseTOMLBlankGaps(lines, keep)
+	keep = tomledit.CollapseBlankGaps(lines, keep, nil)
 	outParts := make([]string, len(keep))
 	for i, idx := range keep {
 		outParts[i] = parts[idx]
@@ -456,48 +458,6 @@ func removeTOMLSpans(content string, spans []tomlTableSpan) (next string, insert
 		}
 	}
 	return strings.Join(outParts, ""), insertAt, outParts, style
-}
-
-func collapseTOMLBlankGaps(lines []string, keep []int) []int {
-	drop := make(map[int]bool)
-	for i := 1; i < len(keep); i++ {
-		if keep[i] == keep[i-1]+1 {
-			continue
-		}
-		left := 0
-		for j := i - 1; j >= 0; j-- {
-			if j < i-1 && keep[j] != keep[j+1]-1 {
-				break
-			}
-			if !isBlankTOML(lines[keep[j]]) {
-				break
-			}
-			left++
-		}
-		right := 0
-		for j := i; j < len(keep); j++ {
-			if keep[j] != keep[i]+right {
-				break
-			}
-			if !isBlankTOML(lines[keep[j]]) {
-				break
-			}
-			right++
-		}
-		if left > 0 && right > 0 {
-			need := max(left, right)
-			for d := 0; d < left+right-need; d++ {
-				drop[keep[i]+d] = true
-			}
-		}
-	}
-	out := make([]int, 0, len(keep))
-	for _, idx := range keep {
-		if !drop[idx] {
-			out = append(out, idx)
-		}
-	}
-	return out
 }
 
 func insertTOMLServerBlock(parts []string, at int, block, style string) string {
@@ -518,18 +478,16 @@ func insertTOMLServerBlock(parts []string, at int, block, style string) string {
 	out = append(out, parts[:at]...)
 	if len(out) > 0 {
 		last := out[len(out)-1]
-		if !tomlTerminated(last) {
+		if !tomledit.Terminated(last) {
 			out[len(out)-1] = last + style
 		}
-		// Ensure a blank separator line if the preceding line has non-blank content.
-		if !isBlankTOML(tomlLineText(out[len(out)-1])) {
+		if !tomledit.IsBlank(tomledit.LineText(out[len(out)-1])) {
 			out = append(out, style)
 		}
 	}
 	out = append(out, blockParts...)
 	if at < len(parts) {
-		// Ensure a blank separator line before following non-blank content.
-		if parts[at] != "" && !isBlankTOML(tomlLineText(parts[at])) {
+		if parts[at] != "" && !tomledit.IsBlank(tomledit.LineText(parts[at])) {
 			out = append(out, style)
 		}
 		out = append(out, parts[at:]...)
@@ -549,12 +507,12 @@ func (tomlInstaller) Install(def *clis.Definition, tool, name string, spec Serve
 		if !exists || strings.TrimSpace(string(cur)) == "" {
 			return []byte(block), nil
 		}
-		parts := tomlParts(string(cur))
+		parts := tomledit.Parts(string(cur))
 		lines := make([]string, len(parts))
 		for i, p := range parts {
-			lines[i] = tomlLineText(p)
+			lines[i] = tomledit.LineText(p)
 		}
-		ctx, err := tomlContexts(lines)
+		ctx, err := tomledit.Contexts(lines)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
@@ -599,12 +557,12 @@ func (tomlInstaller) Remove(def *clis.Definition, tool, name string, dryRun bool
 		if !exists || strings.TrimSpace(string(cur)) == "" {
 			return cur, nil
 		}
-		parts := tomlParts(string(cur))
+		parts := tomledit.Parts(string(cur))
 		lines := make([]string, len(parts))
 		for i, p := range parts {
-			lines[i] = tomlLineText(p)
+			lines[i] = tomledit.LineText(p)
 		}
-		ctx, err := tomlContexts(lines)
+		ctx, err := tomledit.Contexts(lines)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
@@ -649,12 +607,12 @@ func (tomlInstaller) Present(def *clis.Definition) (snapshot, error) {
 	if !exists || strings.TrimSpace(body) == "" {
 		return snap, nil
 	}
-	parts := tomlParts(body)
+	parts := tomledit.Parts(body)
 	lines := make([]string, len(parts))
 	for i, p := range parts {
-		lines[i] = tomlLineText(p)
+		lines[i] = tomledit.LineText(p)
 	}
-	ctx, err := tomlContexts(lines)
+	ctx, err := tomledit.Contexts(lines)
 	if err != nil {
 		snap.Problem = fmt.Sprintf("%s: %v", path, err)
 		return snap, nil

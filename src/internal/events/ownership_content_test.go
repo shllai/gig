@@ -324,26 +324,26 @@ func extractFullEntries(t *testing.T, def *clis.Definition, path string) map[str
 		if err != nil {
 			t.Fatalf("%s is not JSON: %v", path, err)
 		}
-		hooks := root.get("hooks")
-		if hooks == nil || hooks.kind != jObject {
+		hooks := root.Get("hooks")
+		if hooks == nil || hooks.Kind != jObject {
 			return out
 		}
-		for _, ev := range hooks.members {
-			if ev.val.kind != jArray {
+		for _, ev := range hooks.Members {
+			if ev.Val.Kind != jArray {
 				continue
 			}
-			for _, g := range ev.val.elems {
-				if g.kind != jObject {
+			for _, g := range ev.Val.Elems {
+				if g.Kind != jObject {
 					continue
 				}
-				hs := g.get("hooks")
-				if hs == nil || hs.kind != jArray {
+				hs := g.Get("hooks")
+				if hs == nil || hs.Kind != jArray {
 					continue
 				}
-				for _, h := range hs.elems {
-					tool := toolOrPerson(scalarString(h.get("command")))
+				for _, h := range hs.Elems {
+					tool := toolOrPerson(scalarString(h.Get("command")))
 					if tool != "" {
-						out[tool] = append(out[tool], ev.key+"\x00"+canonicalNode(g))
+						out[tool] = append(out[tool], ev.Key+"\x00"+canonicalNode(g))
 					}
 				}
 			}
@@ -353,17 +353,17 @@ func extractFullEntries(t *testing.T, def *clis.Definition, path string) map[str
 		if err != nil {
 			t.Fatalf("%s is not JSON: %v", path, err)
 		}
-		for _, m := range root.members {
-			tool := namedTool(m.key)
-			if tool == "" || m.val.kind != jObject {
+		for _, m := range root.Members {
+			tool := namedTool(m.Key)
+			if tool == "" || m.Val.Kind != jObject {
 				continue
 			}
-			for _, ev := range m.val.members {
-				if ev.val.kind != jArray {
+			for _, ev := range m.Val.Members {
+				if ev.Val.Kind != jArray {
 					continue
 				}
-				for _, elem := range ev.val.elems {
-					out[tool] = append(out[tool], m.key+"\x00"+ev.key+"\x00"+canonicalNode(elem))
+				for _, elem := range ev.Val.Elems {
+					out[tool] = append(out[tool], m.Key+"\x00"+ev.Key+"\x00"+canonicalNode(elem))
 				}
 			}
 		}
@@ -381,16 +381,16 @@ func extractFullEntries(t *testing.T, def *clis.Definition, path string) map[str
 			if err != nil {
 				t.Fatalf("%s is not JSON: %v", entry.Name(), err)
 			}
-			hooks := root.get("hooks")
-			if hooks == nil || hooks.kind != jObject {
+			hooks := root.Get("hooks")
+			if hooks == nil || hooks.Kind != jObject {
 				continue
 			}
-			for _, ev := range hooks.members {
-				if ev.val.kind != jArray {
+			for _, ev := range hooks.Members {
+				if ev.Val.Kind != jArray {
 					continue
 				}
-				for _, h := range ev.val.elems {
-					out[tool] = append(out[tool], ev.key+"\x00"+canonicalNode(h))
+				for _, h := range ev.Val.Elems {
+					out[tool] = append(out[tool], ev.Key+"\x00"+canonicalNode(h))
 				}
 			}
 		}

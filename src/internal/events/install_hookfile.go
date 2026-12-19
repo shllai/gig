@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sahil87/gig/internal/clis"
+	"github.com/sahil87/gig/internal/jsonedit"
 )
 
 // hookFile installs into a CLI that loads one JSON file per source: gig owns the
@@ -42,25 +43,25 @@ var hookFileCommandFields = []string{"command", "bash", "powershell", "linux", "
 
 // hookFileBody renders the whole hook file for the desired entries.
 func hookFileBody(entries []Entry) (string, error) {
-	root := objNode()
-	root.set("version", rawNode(HookFileVersion))
-	hooks := objNode()
+	root := jsonedit.Obj()
+	root.Set("version", jsonedit.Raw(HookFileVersion))
+	hooks := jsonedit.Obj()
 	for _, e := range entries {
-		arr := hooks.get(e.Event)
+		arr := hooks.Get(e.Event)
 		if arr == nil {
-			arr = arrNode()
-			hooks.set(e.Event, arr)
+			arr = jsonedit.Arr()
+			hooks.Set(e.Event, arr)
 		}
-		h := objNode()
-		h.set("type", strNode("command"))
-		h.set("command", strNode(e.Command))
+		h := jsonedit.Obj()
+		h.Set("type", jsonedit.Str("command"))
+		h.Set("command", jsonedit.Str(e.Command))
 		if e.Matcher != "" {
-			h.set("matcher", strNode(e.Matcher))
+			h.Set("matcher", jsonedit.Str(e.Matcher))
 		}
-		arr.elems = append(arr.elems, h)
+		arr.Elems = append(arr.Elems, h)
 	}
-	root.set("hooks", hooks)
-	body, err := encodeJSON(root, "  ", true)
+	root.Set("hooks", hooks)
+	body, err := jsonedit.Encode(root, "  ", true, MaxConfigSize)
 	if err != nil {
 		return "", err
 	}
@@ -71,16 +72,16 @@ func hookFileBody(entries []Entry) (string, error) {
 // leaves its entries uninspectable, or "" when the shape is usable. A gig-named
 // file with such a shape is a problem, not a person's file: status reports it as
 // an error row counted as stale, and install and rm refuse it.
-func hookFileShapeProblem(root *jnode) string {
-	hooks := root.get("hooks")
+func hookFileShapeProblem(root *jsonedit.Node) string {
+	hooks := root.Get("hooks")
 	if hooks == nil {
 		return ""
 	}
-	if hooks.kind != jObject {
+	if hooks.Kind != jsonedit.Object {
 		return `"hooks" is not an object`
 	}
-	for i, ev := range hooks.members {
-		if ev.val.kind != jArray {
+	for i, ev := range hooks.Members {
+		if ev.Val.Kind != jsonedit.Array {
 			return fmt.Sprintf(`"hooks" entry %d is not an array`, i+1)
 		}
 	}
@@ -91,7 +92,7 @@ func hookFileShapeProblem(root *jnode) string {
 // parses and every command-bearing field of every entry carries this tool's
 // mark, or is absent.
 func hookFileOwned(body, tool string) bool {
-	root, err := parseEmptyObject(body)
+	root, err := jsonedit.ParseEmptyObject(body)
 	if err != nil {
 		return false
 	}
@@ -99,17 +100,17 @@ func hookFileOwned(body, tool string) bool {
 }
 
 func hookFileCount(body string) int {
-	root, err := parseEmptyObject(body)
+	root, err := jsonedit.ParseEmptyObject(body)
 	if err != nil {
 		return 0
 	}
-	hooks := root.get("hooks")
-	if hooks == nil || hooks.kind != jObject {
+	hooks := root.Get("hooks")
+	if hooks == nil || hooks.Kind != jsonedit.Object {
 		return 0
 	}
 	n := 0
-	for _, ev := range hooks.members {
-		n += len(ev.val.elems)
+	for _, ev := range hooks.Members {
+		n += len(ev.Val.Elems)
 	}
 	return n
 }
@@ -205,7 +206,7 @@ func (hookFile) Present(def *clis.Definition) (Snapshot, error) {
 		if !exists {
 			continue
 		}
-		root, err := parseEmptyObject(body)
+		root, err := jsonedit.ParseEmptyObject(body)
 		if err != nil {
 			snap.Problems[tool] = fmt.Sprintf("%s is not valid JSON", file)
 			continue
@@ -227,27 +228,27 @@ func (hookFile) Present(def *clis.Definition) (Snapshot, error) {
 }
 
 // hookFileOwnedRoot is hookFileOwned over an already-parsed document.
-func hookFileOwnedRoot(root *jnode, tool string) bool {
-	hooks := root.get("hooks")
-	if hooks == nil || hooks.kind != jObject {
+func hookFileOwnedRoot(root *jsonedit.Node, tool string) bool {
+	hooks := root.Get("hooks")
+	if hooks == nil || hooks.Kind != jsonedit.Object {
 		return false
 	}
 	n := 0
-	for _, ev := range hooks.members {
-		if ev.val.kind != jArray {
+	for _, ev := range hooks.Members {
+		if ev.Val.Kind != jsonedit.Array {
 			return false
 		}
-		for _, h := range ev.val.elems {
-			if h.kind != jObject {
+		for _, h := range ev.Val.Elems {
+			if h.Kind != jsonedit.Object {
 				return false
 			}
 			marked := false
 			for _, field := range hookFileCommandFields {
-				cmd := h.get(field)
+				cmd := h.Get(field)
 				if cmd == nil {
 					continue
 				}
-				if MarkedTool(scalarString(cmd)) != tool {
+				if MarkedTool(cmd.ScalarString()) != tool {
 					return false
 				}
 				marked = true
@@ -266,7 +267,7 @@ func (hookFile) CurrentFrom(snap Snapshot, def *clis.Definition, tool string, ar
 	if !owned {
 		return false
 	}
-	got, err := parseEmptyObject(body)
+	got, err := jsonedit.ParseEmptyObject(body)
 	if err != nil {
 		return false
 	}
@@ -274,13 +275,13 @@ func (hookFile) CurrentFrom(snap Snapshot, def *clis.Definition, tool string, ar
 	if err != nil {
 		return false
 	}
-	want, err := parseEmptyObject(wantBody)
+	want, err := jsonedit.ParseEmptyObject(wantBody)
 	if err != nil {
 		return false
 	}
 	// Compare decoded, typed values, so an escaped spelling of the same command
 	// is current.
-	return canonicalNode(got) == canonicalNode(want)
+	return jsonedit.Canonical(got) == jsonedit.Canonical(want)
 }
 
 func init() { registerInstaller(clis.InstallerHookFile, func() installer { return hookFile{} }) }

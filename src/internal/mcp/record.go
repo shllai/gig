@@ -61,7 +61,10 @@ func readRecord(path string) (ToolRecord, error) {
 	if err != nil {
 		return ToolRecord{}, err
 	}
-	if !exists || strings.TrimSpace(body) == "" {
+	if !exists {
+		return ToolRecord{}, fmt.Errorf("%s: %w", path, os.ErrNotExist)
+	}
+	if strings.TrimSpace(body) == "" {
 		return ToolRecord{}, errors.New("empty record")
 	}
 	var rec ToolRecord
@@ -150,11 +153,6 @@ func RemoveFromRecord(root, tool, name string) (updated bool, deletedFile bool, 
 	rec, err := readRecord(path)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
-			return false, false, nil
-		}
-		// If file does not exist, readRecord returns "empty record" when !exists;
-		// check Lstat to distinguish missing vs malformed.
-		if _, lerr := os.Lstat(path); errors.Is(lerr, os.ErrNotExist) {
 			return false, false, nil
 		}
 		return false, false, err

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sahil87/gig/internal/clis"
+	"github.com/sahil87/gig/internal/jsonedit"
 )
 
 // jsFileInstaller installs into a CLI whose only hook surface is a JavaScript
@@ -45,7 +46,7 @@ func jsFileConfiguredPath(def *clis.Definition, tool string) (string, error) {
 func jsStrings(argv []string) string {
 	parts := make([]string, len(argv))
 	for i, a := range argv {
-		parts[i] = jsonQuote(a)
+		parts[i] = jsonedit.Quote(a)
 	}
 	return "[" + strings.Join(parts, ", ") + "]"
 }
@@ -58,7 +59,7 @@ func jsTables(def *clis.Definition, argv []string) string {
 	var b strings.Builder
 	b.WriteString("const ARGV = {\n")
 	for _, moment := range def.SortedMoments() {
-		fmt.Fprintf(&b, "  %s: %s,\n", jsonQuote(moment), jsStrings(substitute(argv, def, moment)))
+		fmt.Fprintf(&b, "  %s: %s,\n", jsonedit.Quote(moment), jsStrings(substitute(argv, def, moment)))
 	}
 	b.WriteString("};\n\n")
 
@@ -66,9 +67,9 @@ func jsTables(def *clis.Definition, argv []string) string {
 	if def.Events.Payload != nil {
 		chatField = def.Events.Payload.ChatField
 	}
-	fmt.Fprintf(&b, "const CHAT_FIELD = %s;\n\n", jsonQuote(chatField))
+	fmt.Fprintf(&b, "const CHAT_FIELD = %s;\n\n", jsonedit.Quote(chatField))
 	if def.Events.DisableEnv != "" {
-		fmt.Fprintf(&b, "const DISABLE_ENV = %s;\n\n", jsonQuote(def.Events.DisableEnv))
+		fmt.Fprintf(&b, "const DISABLE_ENV = %s;\n\n", jsonedit.Quote(def.Events.DisableEnv))
 	}
 
 	// native event -> list of { moment, matcher }.
@@ -88,11 +89,11 @@ func jsTables(def *clis.Definition, argv []string) string {
 		for _, e := range byEvent[event] {
 			matcher := "null"
 			if e.Matcher != "" {
-				matcher = jsonQuote(e.Matcher)
+				matcher = jsonedit.Quote(e.Matcher)
 			}
-			items = append(items, fmt.Sprintf("{ moment: %s, matcher: %s }", jsonQuote(e.Moment), matcher))
+			items = append(items, fmt.Sprintf("{ moment: %s, matcher: %s }", jsonedit.Quote(e.Moment), matcher))
 		}
-		fmt.Fprintf(&b, "  %s: [%s],\n", jsonQuote(event), strings.Join(items, ", "))
+		fmt.Fprintf(&b, "  %s: [%s],\n", jsonedit.Quote(event), strings.Join(items, ", "))
 	}
 	b.WriteString("};\n\n")
 	return b.String()

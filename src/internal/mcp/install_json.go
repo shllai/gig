@@ -6,86 +6,87 @@ import (
 	"strings"
 
 	"github.com/sahil87/gig/internal/clis"
+	"github.com/sahil87/gig/internal/jsonedit"
 )
 
 type jsonInstaller struct {
 	opencode bool
 }
 
-func (j jsonInstaller) desiredNode(tool string, spec ServerSpec) *jnode {
-	n := objNode()
+func (j jsonInstaller) desiredNode(tool string, spec ServerSpec) *jsonedit.Node {
+	n := jsonedit.Obj()
 	if j.opencode {
 		switch spec.Transport {
 		case TransportStdio:
-			n.set("type", strNode("local"))
-			cmd := arrNode()
+			n.Set("type", jsonedit.Str("local"))
+			cmd := jsonedit.Arr()
 			for _, a := range spec.Argv {
-				cmd.elems = append(cmd.elems, strNode(a))
+				cmd.Elems = append(cmd.Elems, jsonedit.Str(a))
 			}
-			n.set("command", cmd)
+			n.Set("command", cmd)
 			if len(spec.Env) > 0 {
-				n.set("environment", envObjectNode(spec.Env))
+				n.Set("environment", envObjectNode(spec.Env))
 			}
 		case TransportHTTP:
-			n.set("type", strNode("remote"))
-			n.set("url", strNode(spec.URL))
+			n.Set("type", jsonedit.Str("remote"))
+			n.Set("url", jsonedit.Str(spec.URL))
 		}
-		n.set(OwnerField, strNode(tool))
+		n.Set(OwnerField, jsonedit.Str(tool))
 		return n
 	}
 
 	switch spec.Transport {
 	case TransportStdio:
-		n.set("command", strNode(spec.Argv[0]))
+		n.Set("command", jsonedit.Str(spec.Argv[0]))
 		if len(spec.Argv) > 1 {
-			args := arrNode()
+			args := jsonedit.Arr()
 			for _, a := range spec.Argv[1:] {
-				args.elems = append(args.elems, strNode(a))
+				args.Elems = append(args.Elems, jsonedit.Str(a))
 			}
-			n.set("args", args)
+			n.Set("args", args)
 		}
 		if len(spec.Env) > 0 {
-			n.set("env", envObjectNode(spec.Env))
+			n.Set("env", envObjectNode(spec.Env))
 		}
 	case TransportHTTP:
-		n.set("url", strNode(spec.URL))
+		n.Set("url", jsonedit.Str(spec.URL))
 	}
-	n.set(OwnerField, strNode(tool))
+	n.Set(OwnerField, jsonedit.Str(tool))
 	return n
 }
 
-func envObjectNode(env map[string]string) *jnode {
+func envObjectNode(env map[string]string) *jsonedit.Node {
 	keys := make([]string, 0, len(env))
 	for k := range env {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-	obj := objNode()
+	obj := jsonedit.Obj()
 	for _, k := range keys {
-		obj.set(k, strNode(env[k]))
+		obj.Set(k, jsonedit.Str(env[k]))
 	}
 	return obj
 }
 
-func parseSettings(path string, body []byte, exists bool) (*jnode, error) {
+func parseSettings(path string, body []byte, exists bool) (*jsonedit.Node, error) {
 	if !exists || strings.TrimSpace(string(body)) == "" {
-		return objNode(), nil
+		return jsonedit.Obj(), nil
 	}
-	root, err := parseEmptyObject(string(body))
+	root, err := jsonedit.ParseEmptyObject(string(body))
 	if err != nil {
 		return nil, fmt.Errorf("%s: existing config is not valid JSON: %w", path, err)
 	}
 	return root, nil
 }
 
-func encodeSettings(root *jnode, body string, exists bool) (string, error) {
+func encodeSettings(root *jsonedit.Node, body string, exists bool) (string, error) {
 	unit := "  "
 	trailing := true
 	if exists {
-		unit = detectIndent([]byte(body))
+		unit = jsonedit.DetectIndent([]byte(body))
 		trailing = strings.HasSuffix(body, "\n")
 	}
-	data, err := encodeJSON(root, unit, trailing)
+	data, err := jsonedit.Encode(root, unit, trailing, MaxConfigSize)
 	if err != nil {
 		return "", err
 	}
@@ -94,18 +95,18 @@ func encodeSettings(root *jnode, body string, exists bool) (string, error) {
 
 // navigatePath walks dot-separated segments from root. When create is true,
 // missing segments become empty objects.
-func navigatePath(root *jnode, dotKey string, create bool) (target *jnode, trail []*jnode, segs []string, err error) {
+func navigatePath(root *jsonedit.Node, dotKey string, create bool) (target *jsonedit.Node, trail []*jsonedit.Node, segs []string, err error) {
 	segs = strings.Split(dotKey, ".")
 	cur := root
 	for i, seg := range segs {
-		next := cur.get(seg)
+		next := cur.Get(seg)
 		if next == nil {
 			if !create {
 				return nil, nil, segs, nil
 			}
-			next = objNode()
-			cur.set(seg, next)
-		} else if next.kind != jObject {
+			next = jsonedit.Obj()
+			cur.Set(seg, next)
+		} else if next.Kind != jsonedit.Object {
 			return nil, nil, segs, fmt.Errorf("%q is not a JSON object", strings.Join(segs[:i+1], "."))
 		}
 		trail = append(trail, cur)
@@ -120,7 +121,7 @@ func (j jsonInstaller) Install(def *clis.Definition, tool, name string, spec Ser
 		return installResult{Path: path}, err
 	}
 	desired := j.desiredNode(tool, spec)
-	desiredCanon := canonicalNode(desired)
+	desiredCanon := jsonedit.Canonical(desired)
 
 	changed, err := withConfig(path, dryRun, 0o600, func(cur []byte, exists bool) ([]byte, error) {
 		root, err := parseSettings(path, cur, exists)
@@ -131,21 +132,21 @@ func (j jsonInstaller) Install(def *clis.Definition, tool, name string, spec Ser
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w; refusing to change it", path, err)
 		}
-		if existing := servers.get(name); existing != nil {
+		if existing := servers.Get(name); existing != nil {
 			owner := ""
-			if existing.kind == jObject {
-				owner = scalarString(existing.get(OwnerField))
+			if existing.Kind == jsonedit.Object {
+				owner = existing.Get(OwnerField).ScalarString()
 			}
 			switch {
 			case owner == "":
 				return nil, fmt.Errorf("server %q already exists in %s and is user-owned; refusing to overwrite", name, path)
 			case owner != tool:
 				return nil, fmt.Errorf("server %q in %s is owned by %q; refusing to overwrite", name, path, owner)
-			case canonicalNode(existing) == desiredCanon:
+			case jsonedit.Canonical(existing) == desiredCanon:
 				return cur, nil
 			}
 		}
-		servers.set(name, desired)
+		servers.Set(name, desired)
 		body, err := encodeSettings(root, string(cur), exists)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
@@ -180,20 +181,20 @@ func (j jsonInstaller) Remove(def *clis.Definition, tool, name string, dryRun bo
 			return cur, nil
 		}
 		if name != "" {
-			if existing := servers.get(name); existing != nil && existing.kind == jObject && scalarString(existing.get(OwnerField)) == tool {
-				servers.del(name)
+			if existing := servers.Get(name); existing != nil && existing.Kind == jsonedit.Object && existing.Get(OwnerField).ScalarString() == tool {
+				servers.Del(name)
 				removed = 1
 			}
 		} else {
-			kept := make([]jmember, 0, len(servers.members))
-			for _, m := range servers.members {
-				if m.val != nil && m.val.kind == jObject && scalarString(m.val.get(OwnerField)) == tool {
+			kept := make([]jsonedit.Member, 0, len(servers.Members))
+			for _, m := range servers.Members {
+				if m.Val != nil && m.Val.Kind == jsonedit.Object && m.Val.Get(OwnerField).ScalarString() == tool {
 					removed++
 					continue
 				}
 				kept = append(kept, m)
 			}
-			servers.members = kept
+			servers.Members = kept
 		}
 		if removed == 0 {
 			return cur, nil
@@ -201,11 +202,11 @@ func (j jsonInstaller) Remove(def *clis.Definition, tool, name string, dryRun bo
 		// Clean up empty maps along the key path.
 		curNode := servers
 		for i := len(segs) - 1; i >= 0; i-- {
-			if len(curNode.members) > 0 {
+			if len(curNode.Members) > 0 {
 				break
 			}
 			parent := trail[i]
-			parent.del(segs[i])
+			parent.Del(segs[i])
 			curNode = parent
 		}
 		body, err := encodeSettings(root, string(cur), exists)
@@ -247,48 +248,48 @@ func (j jsonInstaller) Present(def *clis.Definition) (snapshot, error) {
 	if servers == nil {
 		return snap, nil
 	}
-	for _, m := range servers.members {
-		entry := j.summarizeServer(m.key, m.val)
-		snap.Order = append(snap.Order, m.key)
-		snap.Entries[m.key] = entry
+	for _, m := range servers.Members {
+		entry := j.summarizeServer(m.Key, m.Val)
+		snap.Order = append(snap.Order, m.Key)
+		snap.Entries[m.Key] = entry
 	}
 	return snap, nil
 }
 
-func (j jsonInstaller) summarizeServer(name string, val *jnode) presentEntry {
+func (j jsonInstaller) summarizeServer(name string, val *jsonedit.Node) presentEntry {
 	summary := ServerSummary{
 		Name:      name,
 		Transport: TransportUnknown,
 		Owner:     OwnerUser,
 	}
-	if val == nil || val.kind != jObject {
+	if val == nil || val.Kind != jsonedit.Object {
 		return presentEntry{Summary: summary}
 	}
-	owner := scalarString(val.get(OwnerField))
+	owner := val.Get(OwnerField).ScalarString()
 	if owner != "" {
 		summary.Owner = owner
 	}
-	summary.EnvKeys = collectObjectKeys(val.get("env"), val.get("environment"))
-	summary.HeaderKeys = collectObjectKeys(val.get("headers"), val.get("http_headers"))
+	summary.EnvKeys = collectObjectKeys(val.Get("env"), val.Get("environment"))
+	summary.HeaderKeys = collectObjectKeys(val.Get("headers"), val.Get("http_headers"))
 
 	if j.opencode {
-		typ := scalarString(val.get("type"))
-		if cmd, ok := stringArray(val.get("command")); ok && len(cmd) > 0 && (typ == "" || typ == "local") {
+		typ := val.Get("type").ScalarString()
+		if cmd, ok := val.Get("command").StringArray(); ok && len(cmd) > 0 && (typ == "" || typ == "local") {
 			summary.Transport = TransportStdio
 			summary.Command = cmd
-		} else if u := scalarString(val.get("url")); u != "" && (typ == "" || typ == "remote") {
+		} else if u := val.Get("url").ScalarString(); u != "" && (typ == "" || typ == "remote") {
 			summary.Transport = TransportHTTP
 			summary.URL = RedactURL(u)
 		}
 	} else {
-		if cmd := scalarString(val.get("command")); cmd != "" {
+		if cmd := val.Get("command").ScalarString(); cmd != "" {
 			summary.Transport = TransportStdio
 			argv := []string{cmd}
-			if args, ok := stringArray(val.get("args")); ok {
+			if args, ok := val.Get("args").StringArray(); ok {
 				argv = append(argv, args...)
 			}
 			summary.Command = argv
-		} else if u := firstNonEmpty(scalarString(val.get("url")), scalarString(val.get("serverUrl"))); u != "" {
+		} else if u := firstNonEmpty(val.Get("url").ScalarString(), val.Get("serverUrl").ScalarString()); u != "" {
 			summary.Transport = TransportHTTP
 			summary.URL = RedactURL(u)
 		}
@@ -297,22 +298,22 @@ func (j jsonInstaller) summarizeServer(name string, val *jnode) presentEntry {
 	return presentEntry{
 		Summary: summary,
 		Owner:   owner,
-		RawKey:  canonicalNode(val),
+		RawKey:  jsonedit.Canonical(val),
 	}
 }
 
 func (j jsonInstaller) CurrentEntry(entry presentEntry, _ *clis.Definition, tool, _ string, spec ServerSpec) bool {
-	return entry.RawKey == canonicalNode(j.desiredNode(tool, spec))
+	return entry.RawKey == jsonedit.Canonical(j.desiredNode(tool, spec))
 }
 
-func collectObjectKeys(nodes ...*jnode) []string {
+func collectObjectKeys(nodes ...*jsonedit.Node) []string {
 	seen := map[string]bool{}
 	for _, n := range nodes {
-		if n == nil || n.kind != jObject {
+		if n == nil || n.Kind != jsonedit.Object {
 			continue
 		}
-		for _, m := range n.members {
-			seen[m.key] = true
+		for _, m := range n.Members {
+			seen[m.Key] = true
 		}
 	}
 	if len(seen) == 0 {

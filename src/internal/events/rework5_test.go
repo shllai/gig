@@ -118,12 +118,12 @@ func TestCanonicalNode_ComparesDecodedTypedValues(t *testing.T) {
 // building it whole.
 func TestEncodeJSON_RefusesAPastTheCapDocument(t *testing.T) {
 	root := objNode()
-	root.set("x", strNode(strings.Repeat("x", MaxConfigSize)))
+	root.Set("x", strNode(strings.Repeat("x", MaxConfigSize)))
 	if _, err := encodeJSON(root, "  ", true); err == nil {
 		t.Fatal("a document past the read cap must be refused")
 	}
 	small := objNode()
-	small.set("x", strNode("y"))
+	small.Set("x", strNode("y"))
 	if _, err := encodeJSON(small, "  ", true); err != nil {
 		t.Fatalf("a small document must encode: %v", err)
 	}

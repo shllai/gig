@@ -265,7 +265,7 @@ Exit codes: 0 success, 1 target failed, 2 usage error.`,
 		Args:              usageArgs(cobra.MaximumNArgs(1)),
 		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := validateMCPBy(by); err != nil {
+			if err := validateBy(by); err != nil {
 				return err
 			}
 			var name string
@@ -347,18 +347,8 @@ type mcpRemoveEnvelope struct {
 	CLIs          []mcp.CLIAction `json:"clis"`
 }
 
-func validateMCPBy(by string) error {
-	if by == "" {
-		return envelope.Usage("--by is required")
-	}
-	if !mcp.ValidTool(by) {
-		return envelope.Usage("--by %q is not a valid tool name (1-64 letters, digits, _ or -, starting with a letter, digit or _)", by)
-	}
-	return nil
-}
-
 func parseMCPInstallArgs(cmd *cobra.Command, args []string, by, urlFlag string, envFlags []string) (string, mcp.ServerSpec, error) {
-	if err := validateMCPBy(by); err != nil {
+	if err := validateBy(by); err != nil {
 		return "", mcp.ServerSpec{}, err
 	}
 	dash := cmd.ArgsLenAtDash()

@@ -574,3 +574,130 @@ func TestStatus_CurrentStaleDanglingMissingAndHTTP(t *testing.T) {
 		}
 	}
 }
+
+func TestStatus_TOMLHeaderSubtableAndEmptyArgsDrift(t *testing.T) {
+	home := t.TempDir()
+	root := filepath.Join(home, ".config", "gig")
+	t.Setenv("HOME", home)
+	binDir := t.TempDir()
+	t.Setenv("PATH", binDir)
+	if err := os.WriteFile(filepath.Join(binDir, "bare-mcp"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	codexPath := filepath.Join(home, ".codex", "config.toml")
+	codexDef := testDef("codex", clis.MCPInstallerTOMLTable, codexPath, "mcp_servers")
+
+	// Install bare stdio server (no args) and http server
+	if r := Install(InstallOptions{
+		Root: root,
+		By:   "hexokit",
+		Name: "bare_srv",
+		Spec: ServerSpec{Transport: TransportStdio, Argv: []string{"bare-mcp"}},
+		CLIs: []*clis.Definition{codexDef},
+	}); r.Failed {
+		t.Fatalf("install bare_srv: %+v", r)
+	}
+	if r := Install(InstallOptions{
+		Root: root,
+		By:   "hexokit",
+		Name: "hdr_srv",
+		Spec: ServerSpec{Transport: TransportHTTP, URL: "https://mcp.example.com"},
+		CLIs: []*clis.Definition{codexDef},
+	}); r.Failed {
+		t.Fatalf("install hdr_srv: %+v", r)
+	}
+
+	// Hand-edit config.toml: add empty `args = []` to bare_srv and `[mcp_servers.hdr_srv.http_headers]` subtable
+	bodyBytes, err := os.ReadFile(codexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(bodyBytes),
+		"command = \"bare-mcp\"\n",
+		"command = \"bare-mcp\"\nargs = []\n", 1)
+	edited += "\n[mcp_servers.hdr_srv.http_headers]\nAuthorization = \"Bearer secret-tok\"\n"
+	if err := os.WriteFile(codexPath, []byte(edited), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	records, _ := ReadRecords(root)
+	rows, err := Status(StatusOptions{
+		Root:      root,
+		All:       []*clis.Definition{codexDef},
+		Installed: func(*clis.Definition) bool { return true },
+		Records:   records,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bySrv := map[string]StatusRow{}
+	for _, r := range rows {
+		bySrv[r.Server] = r
+	}
+	if r := bySrv["bare_srv"]; r.State != StateStale || r.Current {
+		t.Errorf("bare_srv with hand-added args = [] got %+v, want stale", r)
+	}
+	if r := bySrv["hdr_srv"]; r.State != StateStale || r.Current {
+		t.Errorf("hdr_srv with hand-added http_headers subtable got %+v, want stale", r)
+	}
+
+	// ListRows still surfaces header keys without leaking secret values
+	listRows, err := ListRows([]*clis.Definition{codexDef}, func(*clis.Definition) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawJSON, _ := json.Marshal(listRows)
+	if strings.Contains(string(rawJSON), "secret-tok") {
+		t.Errorf("ListRows leaked TOML header secret: %s", rawJSON)
+	}
+	var hdrKeys []string
+	for _, s := range listRows[0].Servers {
+		if s.Name == "hdr_srv" {
+			hdrKeys = s.HeaderKeys
+		}
+	}
+	if !reflect.DeepEqual(hdrKeys, []string{"Authorization"}) {
+		t.Errorf("hdr_srv HeaderKeys = %v, want [Authorization]", hdrKeys)
+	}
+}
+
+func TestListRows_TOMLInlineTableWithTrailingComment(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	codexPath := filepath.Join(home, ".codex", "config.toml")
+	if err := os.MkdirAll(filepath.Dir(codexPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tomlBody := `[mcp_servers.commented]
+command = "node"
+env = { A_KEY = "secret-a", B_KEY = "val#with#hash" } # trailing env comment
+http_headers = { Authorization = "Bearer secret-b" } # trailing header comment
+`
+	if err := os.WriteFile(codexPath, []byte(tomlBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	codexDef := testDef("codex", clis.MCPInstallerTOMLTable, codexPath, "mcp_servers")
+
+	rows, err := ListRows([]*clis.Definition{codexDef}, func(*clis.Definition) bool { return true })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 || len(rows[0].Servers) != 1 {
+		t.Fatalf("unexpected rows: %+v", rows)
+	}
+	srv := rows[0].Servers[0]
+	if !reflect.DeepEqual(srv.EnvKeys, []string{"A_KEY", "B_KEY"}) {
+		t.Errorf("EnvKeys = %v, want [A_KEY B_KEY]", srv.EnvKeys)
+	}
+	if !reflect.DeepEqual(srv.HeaderKeys, []string{"Authorization"}) {
+		t.Errorf("HeaderKeys = %v, want [Authorization]", srv.HeaderKeys)
+	}
+	rawJSON, _ := json.Marshal(rows)
+	for _, secret := range []string{"secret-a", "val#with#hash", "secret-b"} {
+		if strings.Contains(string(rawJSON), secret) {
+			t.Errorf("ListRows leaked inline secret %q: %s", secret, rawJSON)
+		}
+	}
+}

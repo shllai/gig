@@ -57,34 +57,34 @@ func TestNamedInstall_MatcherEntryIsANestedGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owned := doc.get("gig-tool")
+	owned := doc.Get("gig-tool")
 	if owned == nil {
 		t.Fatalf("gig-tool missing:\n%s", readBody(t, path))
 	}
 	for _, event := range []string{"PreToolUse", "PostToolUse"} {
-		arr := owned.get(event)
-		if arr == nil || len(arr.elems) != 1 {
+		arr := owned.Get(event)
+		if arr == nil || len(arr.Elems) != 1 {
 			t.Fatalf("%s = %v", event, arr)
 		}
-		group := arr.elems[0]
-		if scalarString(group.get("matcher")) != "*" || group.get("type") != nil || group.get("command") != nil || group.get("timeout") != nil {
+		group := arr.Elems[0]
+		if scalarString(group.Get("matcher")) != "*" || group.Get("type") != nil || group.Get("command") != nil || group.Get("timeout") != nil {
 			t.Errorf("%s group = %s, want only matcher and hooks", event, canonicalNode(group))
 		}
-		inner := group.get("hooks")
-		if inner == nil || inner.kind != jArray || len(inner.elems) != 1 {
+		inner := group.Get("hooks")
+		if inner == nil || inner.Kind != jArray || len(inner.Elems) != 1 {
 			t.Fatalf("%s hooks = %v", event, inner)
 		}
-		h := inner.elems[0]
-		if scalarString(h.get("type")) != "command" || h.get("matcher") != nil || h.get("timeout") == nil ||
-			!strings.HasSuffix(scalarString(h.get("command")), " gig-events:tool") {
+		h := inner.Elems[0]
+		if scalarString(h.Get("type")) != "command" || h.Get("matcher") != nil || h.Get("timeout") == nil ||
+			!strings.HasSuffix(scalarString(h.Get("command")), " gig-events:tool") {
 			t.Errorf("%s handler = %s", event, canonicalNode(h))
 		}
-		if kind, text := scalarTyped(h.get("timeout")); kind != "number" || text != "30" {
+		if kind, text := scalarTyped(h.Get("timeout")); kind != "number" || text != "30" {
 			t.Errorf("%s timeout = %s %s, want number 30", event, kind, text)
 		}
 	}
-	stop := owned.get("Stop")
-	if stop == nil || len(stop.elems) != 1 || stop.elems[0].get("hooks") != nil || scalarString(stop.elems[0].get("type")) != "command" {
+	stop := owned.Get("Stop")
+	if stop == nil || len(stop.Elems) != 1 || stop.Elems[0].Get("hooks") != nil || scalarString(stop.Elems[0].Get("type")) != "command" {
 		t.Errorf("Stop = %v, want one flat handler", stop)
 	}
 }
