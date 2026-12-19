@@ -313,6 +313,7 @@ type Definition struct {
 	Screen       *Screen   // nil when the definition has no screen patterns
 	Chat         *Chat     // nil when the definition carries no chat facts
 	Events       *Events   // nil when the definition carries no lifecycle events
+	MCP          *MCP      // nil when the definition carries no MCP config facts
 	Auth         *Auth     // nil when the definition carries no auth facts
 	Install      *Install  // nil when the definition declares no install/upgrade methods
 	StartPrompt  string    // "", "argument" or "flag:<name>"
@@ -405,6 +406,7 @@ type Full struct {
 	Screen       *Screen              `json:"screen,omitempty"`
 	Chat         *Chat                `json:"chat,omitempty"`
 	Events       *Events              `json:"events,omitempty"`
+	MCP          *MCP                 `json:"mcp,omitempty"`
 	Auth         *Auth                `json:"auth,omitempty"`
 	Install      *Install             `json:"install,omitempty"`
 	StartPrompt  string               `json:"start_prompt,omitempty"`
@@ -421,7 +423,7 @@ func (d *Definition) Full() Full {
 		Start: d.Start, Run: d.Run, Approval: d.Approval, Prompt: d.Prompt,
 		Roles: d.Roles, Can: d.Can, Env: d.Env, SkillPrefix: d.SkillPrefix,
 		Discover: d.Discover, Process: d.Process, Skills: d.Skills, Screen: d.Screen,
-		Chat: d.Chat, Events: d.Events, Auth: d.Auth, Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
+		Chat: d.Chat, Events: d.Events, MCP: d.MCP, Auth: d.Auth, Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
 	}
 }
 
@@ -448,6 +450,7 @@ type YAMLView struct {
 	Screen       *Screen              `yaml:"screen,omitempty"`
 	Chat         *Chat                `yaml:"chat,omitempty"`
 	Events       *Events              `yaml:"events,omitempty"`
+	MCP          *MCP                 `yaml:"mcp,omitempty"`
 	Auth         *Auth                `yaml:"auth,omitempty"`
 	Install      *Install             `yaml:"install,omitempty"`
 	StartPrompt  string               `yaml:"start_prompt,omitempty"`
@@ -462,7 +465,7 @@ func (d *Definition) YAMLView() YAMLView {
 		Start: d.Start, Run: d.Run, Approval: d.Approval,
 		Prompt: d.Prompt, Roles: d.Roles, Can: d.Can, Env: d.Env,
 		SkillPrefix: d.SkillPrefix, Discover: d.Discover, Process: d.Process,
-		Skills: d.Skills, Screen: d.Screen, Chat: d.Chat, Events: d.Events, Auth: d.Auth,
+		Skills: d.Skills, Screen: d.Screen, Chat: d.Chat, Events: d.Events, MCP: d.MCP, Auth: d.Auth,
 		Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
 	}
 }

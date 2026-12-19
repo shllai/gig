@@ -100,3 +100,8 @@ install:
       - manager: npm
         install: ["npm", "install", "-g", "@agentclientprotocol/claude-agent-acp"]
         upgrade: ["npm", "install", "-g", "@agentclientprotocol/claude-agent-acp@latest"]
+mcp:
+  installer: { reader: json-map }
+  path: "${CLAUDE_CONFIG_DIR:-~}/.claude.json"
+  project: ".mcp.json"
+  key: "mcpServers"

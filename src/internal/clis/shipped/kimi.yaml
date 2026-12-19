@@ -78,3 +78,8 @@ install:
     - manager: npm
       install: ["npm", "install", "-g", "@moonshot-ai/kimi-code"]
       upgrade: ["npm", "install", "-g", "@moonshot-ai/kimi-code@latest"]
+mcp:
+  installer: { reader: json-map }
+  path: "${KIMI_CODE_HOME:-~/.kimi-code}/mcp.json"
+  project: ".mcp.json"
+  key: "mcpServers"

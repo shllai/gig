@@ -253,6 +253,9 @@ func overlay(d *Definition, can *rawCan, r raw) {
 	if r.Install != nil { // absent inherits; present replaces whole
 		d.Install = cloneInstall(r.Install)
 	}
+	if r.MCP != nil { // absent inherits; present replaces whole
+		d.MCP = cloneMCP(r.MCP)
+	}
 	// Lists share one rule: absent (nil) inherits, present, even empty, replaces.
 	if r.Start != nil {
 		d.Start = r.Start

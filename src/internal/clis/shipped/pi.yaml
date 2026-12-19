@@ -101,3 +101,8 @@ install:
       - manager: npm
         install: ["npm", "install", "-g", "pi-acp"]
         upgrade: ["npm", "install", "-g", "pi-acp@latest"]
+mcp:
+  installer: { reader: json-map }
+  path: "${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json"
+  project: ".pi/mcp.json"
+  key: "mcpServers"

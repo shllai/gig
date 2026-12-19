@@ -107,3 +107,7 @@ install:
     - manager: brew
       install: ["brew", "install", "--cask", "antigravity-cli"]
       upgrade: ["brew", "upgrade", "--cask", "antigravity-cli"]
+mcp:
+  installer: { reader: json-map }
+  path: "~/.gemini/config/mcp_config.json"
+  key: "mcpServers"

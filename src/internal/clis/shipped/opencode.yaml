@@ -77,3 +77,8 @@ install:
     - manager: npm
       install: ["npm", "install", "-g", "opencode-ai"]
       upgrade: ["npm", "install", "-g", "opencode-ai@latest"]
+mcp:
+  installer: { reader: opencode-json }
+  path: "${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json"
+  project: "opencode.json"
+  key: "mcp.servers"
