@@ -73,3 +73,11 @@ auth:
     files: ["${COPILOT_HOME:-~/.copilot}/config.json"]
     env: ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]
   login: ["copilot", "login"]
+install:
+  methods:
+    - manager: brew
+      install: ["brew", "install", "--cask", "copilot-cli"]
+      upgrade: ["brew", "upgrade", "--cask", "copilot-cli"]
+    - manager: npm
+      install: ["npm", "install", "-g", "@github/copilot"]
+      upgrade: ["npm", "install", "-g", "@github/copilot@latest"]

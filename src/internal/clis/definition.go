@@ -154,6 +154,47 @@ type Auth struct {
 	Login []string   `yaml:"login,omitempty" json:"login,omitempty"`
 }
 
+// Closed package-manager vocabulary for declarative install/upgrade methods.
+const (
+	InstallManagerBrew   = "brew"
+	InstallManagerNPM    = "npm"
+	InstallManagerUV     = "uv"
+	InstallManagerBun    = "bun"
+	InstallManagerPip    = "pip"
+	InstallManagerCargo  = "cargo"
+	InstallManagerScript = "script"
+	InstallManagerBinary = "binary"
+)
+
+// InstallManagers lists the closed vocabulary in canonical order.
+var InstallManagers = []string{
+	InstallManagerBrew, InstallManagerNPM, InstallManagerUV, InstallManagerBun,
+	InstallManagerPip, InstallManagerCargo, InstallManagerScript, InstallManagerBinary,
+}
+
+// InstallMethod describes one package-manager way to install and/or upgrade a
+// CLI or ACP adapter.
+type InstallMethod struct {
+	Manager string   `yaml:"manager" json:"manager"`
+	Check   []string `yaml:"check,omitempty" json:"check,omitempty"`
+	Install []string `yaml:"install,omitempty" json:"install,omitempty"`
+	Upgrade []string `yaml:"upgrade,omitempty" json:"upgrade,omitempty"`
+}
+
+// ACPAdapterInstall describes how to install/upgrade a CLI's separate ACP
+// adapter package (omitted for CLIs with native ACP support).
+type ACPAdapterInstall struct {
+	Binary  string          `yaml:"binary" json:"binary"`
+	Methods []InstallMethod `yaml:"methods" json:"methods"`
+}
+
+// Install holds declarative install/upgrade methods for a CLI and, optionally,
+// its separate ACP adapter.
+type Install struct {
+	Methods    []InstallMethod    `yaml:"methods,omitempty" json:"methods,omitempty"`
+	ACPAdapter *ACPAdapterInstall `yaml:"acp_adapter,omitempty" json:"acp_adapter,omitempty"`
+}
+
 // The moment vocabulary: the points in an agent's turn a CLI can run a command
 // at. This is the closed list; an unknown moment key is a validation error.
 const (
@@ -273,6 +314,7 @@ type Definition struct {
 	Chat         *Chat     // nil when the definition carries no chat facts
 	Events       *Events   // nil when the definition carries no lifecycle events
 	Auth         *Auth     // nil when the definition carries no auth facts
+	Install      *Install  // nil when the definition declares no install/upgrade methods
 	StartPrompt  string    // "", "argument" or "flag:<name>"
 	Verified     string    // the CLI version these facts were last checked against
 
@@ -364,6 +406,7 @@ type Full struct {
 	Chat         *Chat                `json:"chat,omitempty"`
 	Events       *Events              `json:"events,omitempty"`
 	Auth         *Auth                `json:"auth,omitempty"`
+	Install      *Install             `json:"install,omitempty"`
 	StartPrompt  string               `json:"start_prompt,omitempty"`
 	Verified     string               `json:"verified,omitempty"`
 	Installed    bool                 `json:"installed"`
@@ -378,7 +421,7 @@ func (d *Definition) Full() Full {
 		Start: d.Start, Run: d.Run, Approval: d.Approval, Prompt: d.Prompt,
 		Roles: d.Roles, Can: d.Can, Env: d.Env, SkillPrefix: d.SkillPrefix,
 		Discover: d.Discover, Process: d.Process, Skills: d.Skills, Screen: d.Screen,
-		Chat: d.Chat, Events: d.Events, Auth: d.Auth, StartPrompt: d.StartPrompt, Verified: d.Verified,
+		Chat: d.Chat, Events: d.Events, Auth: d.Auth, Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
 	}
 }
 
@@ -406,6 +449,7 @@ type YAMLView struct {
 	Chat         *Chat                `yaml:"chat,omitempty"`
 	Events       *Events              `yaml:"events,omitempty"`
 	Auth         *Auth                `yaml:"auth,omitempty"`
+	Install      *Install             `yaml:"install,omitempty"`
 	StartPrompt  string               `yaml:"start_prompt,omitempty"`
 	Verified     string               `yaml:"verified,omitempty"`
 }
@@ -419,6 +463,6 @@ func (d *Definition) YAMLView() YAMLView {
 		Prompt: d.Prompt, Roles: d.Roles, Can: d.Can, Env: d.Env,
 		SkillPrefix: d.SkillPrefix, Discover: d.Discover, Process: d.Process,
 		Skills: d.Skills, Screen: d.Screen, Chat: d.Chat, Events: d.Events, Auth: d.Auth,
-		StartPrompt: d.StartPrompt, Verified: d.Verified,
+		Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
 	}
 }

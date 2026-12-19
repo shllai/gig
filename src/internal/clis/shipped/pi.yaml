@@ -87,3 +87,17 @@ auth:
     files: ["${PI_CODING_AGENT_DIR:-~/.pi/agent}/auth.json"]
     env: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "OPENROUTER_API_KEY"]
   login: ["pi", "auth", "login"]
+install:
+  methods:
+    - manager: brew
+      install: ["brew", "install", "pi-coding-agent"]
+      upgrade: ["brew", "upgrade", "pi-coding-agent"]
+    - manager: npm
+      install: ["npm", "install", "-g", "@earendil-works/pi-coding-agent"]
+      upgrade: ["npm", "install", "-g", "@earendil-works/pi-coding-agent@latest"]
+  acp_adapter:
+    binary: pi-acp
+    methods:
+      - manager: npm
+        install: ["npm", "install", "-g", "pi-acp"]
+        upgrade: ["npm", "install", "-g", "pi-acp@latest"]

@@ -41,6 +41,7 @@ type raw struct {
 	Chat         *rawChat             `yaml:"chat"`
 	Events       *rawEvents           `yaml:"events"`
 	Auth         *Auth                `yaml:"auth"`
+	Install      *Install             `yaml:"install"`
 	StartPrompt  string               `yaml:"start_prompt"`
 	Verified     string               `yaml:"verified"`
 }
@@ -219,6 +220,9 @@ func (r raw) validate() error {
 		return err
 	}
 	if err := checkAuth(r.Auth); err != nil {
+		return err
+	}
+	if err := checkInstall(r.Install); err != nil {
 		return err
 	}
 	if err := checkStartPrompt(r.StartPrompt); err != nil {
@@ -491,6 +495,71 @@ func checkAuth(a *Auth) error {
 		}
 	}
 	return nil
+}
+
+func checkInstall(inst *Install) error {
+	if inst == nil {
+		return nil
+	}
+	if len(inst.Methods) == 0 && inst.ACPAdapter == nil {
+		return errors.New("install must define methods or acp_adapter")
+	}
+	if len(inst.Methods) > 0 {
+		if err := checkInstallMethods("install.methods", inst.Methods); err != nil {
+			return err
+		}
+	}
+	if inst.ACPAdapter != nil {
+		if !validProcessName(inst.ACPAdapter.Binary) {
+			return errors.New("install.acp_adapter.binary is required and must be a bare executable name with no slash or whitespace")
+		}
+		if len(inst.ACPAdapter.Methods) == 0 {
+			return errors.New("install.acp_adapter.methods must define at least one method")
+		}
+		if err := checkInstallMethods("install.acp_adapter.methods", inst.ACPAdapter.Methods); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func checkInstallMethods(field string, methods []InstallMethod) error {
+	seen := make(map[string]bool, len(methods))
+	for i, m := range methods {
+		if !slices.Contains(InstallManagers, m.Manager) {
+			return fmt.Errorf("%s[%d].manager: %q is not a known manager (known: %s)", field, i, m.Manager, strings.Join(InstallManagers, ", "))
+		}
+		if seen[m.Manager] {
+			return fmt.Errorf("%s[%d]: duplicate manager %q", field, i, m.Manager)
+		}
+		seen[m.Manager] = true
+		if m.Check != nil {
+			if err := checkInstallArgv(fmt.Sprintf("%s[%d].check", field, i), m.Check); err != nil {
+				return err
+			}
+		}
+		if m.Install != nil {
+			if err := checkInstallArgv(fmt.Sprintf("%s[%d].install", field, i), m.Install); err != nil {
+				return err
+			}
+		}
+		if m.Upgrade != nil {
+			if err := checkInstallArgv(fmt.Sprintf("%s[%d].upgrade", field, i), m.Upgrade); err != nil {
+				return err
+			}
+		}
+		if len(m.Install) == 0 && len(m.Upgrade) == 0 {
+			return fmt.Errorf("%s[%d]: at least one of install or upgrade is required", field, i)
+		}
+	}
+	return nil
+}
+
+func checkInstallArgv(field string, argv []string) error {
+	if err := checkArgvCommand(field, argv); err != nil {
+		return err
+	}
+	return checkNonEmpty(field, argv)
 }
 
 // The valid screen.layouts[].frame values.

@@ -86,3 +86,17 @@ auth:
     env: ["ANTHROPIC_API_KEY"]
     argv: ["claude", "auth", "status"]
   login: ["claude", "auth", "login"]
+install:
+  methods:
+    - manager: brew
+      install: ["brew", "install", "--cask", "claude-code"]
+      upgrade: ["brew", "upgrade", "--cask", "claude-code"]
+    - manager: npm
+      install: ["npm", "install", "-g", "@anthropic-ai/claude-code"]
+      upgrade: ["npm", "install", "-g", "@anthropic-ai/claude-code@latest"]
+  acp_adapter:
+    binary: claude-agent-acp
+    methods:
+      - manager: npm
+        install: ["npm", "install", "-g", "@agentclientprotocol/claude-agent-acp"]
+        upgrade: ["npm", "install", "-g", "@agentclientprotocol/claude-agent-acp@latest"]
