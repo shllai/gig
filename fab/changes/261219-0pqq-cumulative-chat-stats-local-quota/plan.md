@@ -122,48 +122,57 @@ Each CLI stats parser (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `k
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `gig chat stats <cli>:<id> --json` preserves all 11 existing fields unchanged and includes additive `result.session` (`turns`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_ms`, `estimated_cost_usd`, `cost_source`)
-- [ ] A-002 R2: Regular JSONL transcripts up to `128 MiB` are scanned line-by-line in one pass without whole-file `io.ReadAll`, and files above `128 MiB` fall back to the `2 MiB` tail with `session` omitted
-- [ ] A-003 R3: All 7 shipped CLIs (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `kimi`) plus legacy user-defined `gemini` accumulate accurate multi-turn session totals without double-counting replays, sidechains, or non-turn records
-- [ ] A-004 R4: Native transcript cost sets `cost_source: "transcript"`, offline family pricing sets `cost_source: "family_table"` rounded to 4 decimals, and unknown models yield `estimated_cost_usd: null` and `cost_source: null`
-- [ ] A-005 R5: Human `gig chat stats` prints line 1 unchanged and appends a compact `session  turns=...` second line when `Session != nil`
-- [ ] A-006 R6: `clis.Definition` strictly decodes and validates optional `quota: { reader | argv }`, replaces whole via `extends`, surfaces it in `gig clis show` and `gig clis --json --full`, and ships `quota: { reader: codex }` on `codex.yaml` only
-- [ ] A-007 R7: `src/internal/quota/` reads Codex rollout `payload.rate_limits` locally, runs `quota.argv` bounded to 3 s with process-group isolation and fail-open behavior, and returns `available: false` with `windows: []` for CLIs without `quota:`
-- [ ] A-008 R8: `gig quota [cli] [--json]` renders aligned human columns and schema-1 JSON envelopes (omitting top-level `sources`), handles unknown CLIs with exit 1 + suggestion, and never runs on `who`/`start`/`run`
-- [ ] A-009 R9: `docs/specs/cli-support.md` marks Axis 16 `Shipped` with all 7 G6 cells populated, `docs/site/clis.md`, `docs/site/skill.md` + `src/cmd/gig/skill.md` (`just sync-skill`), `fab/project/context.md`, and `docs/demos/chat-stats-quota.demo` are updated and consistent
+- [x] A-001 R1: `gig chat stats <cli>:<id> --json` preserves all 11 existing fields unchanged and includes additive `result.session` (`turns`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_ms`, `estimated_cost_usd`, `cost_source`)
+- [x] A-002 R2: Regular JSONL transcripts up to `128 MiB` are scanned line-by-line in one pass without whole-file `io.ReadAll`, and files above `128 MiB` fall back to the `2 MiB` tail with `session` omitted
+- [x] A-003 R3: All 7 shipped CLIs (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `kimi`) plus legacy user-defined `gemini` accumulate accurate multi-turn session totals without double-counting replays, sidechains, or non-turn records
+- [x] A-004 R4: Native transcript cost sets `cost_source: "transcript"`, offline family pricing sets `cost_source: "family_table"` rounded to 4 decimals, and unknown models yield `estimated_cost_usd: null` and `cost_source: null`
+- [x] A-005 R5: Human `gig chat stats` prints line 1 unchanged and appends a compact `session  turns=...` second line when `Session != nil`
+- [x] A-006 R6: `clis.Definition` strictly decodes and validates optional `quota: { reader | argv }`, replaces whole via `extends`, surfaces it in `gig clis show` and `gig clis --json --full`, and ships `quota: { reader: codex }` on `codex.yaml` only
+- [x] A-007 R7: `src/internal/quota/` reads Codex rollout `payload.rate_limits` locally, runs `quota.argv` bounded to 3 s with process-group isolation and fail-open behavior, and returns `available: false` with `windows: []` for CLIs without `quota:`
+- [x] A-008 R8: `gig quota [cli] [--json]` renders aligned human columns and schema-1 JSON envelopes (omitting top-level `sources`), handles unknown CLIs with exit 1 + suggestion, and never runs on `who`/`start`/`run`
+- [x] A-009 R9: `docs/specs/cli-support.md` marks Axis 16 `Shipped` with all 7 G6 cells populated, `docs/site/clis.md`, `docs/site/skill.md` + `src/cmd/gig/skill.md` (`just sync-skill`), `fab/project/context.md`, and `docs/demos/chat-stats-quota.demo` are updated and consistent
 
 ### Behavioral Correctness
 
-- [ ] A-010 R1: Existing invalidation rules (`compact_boundary`, Codex `context_compacted`/model-switch/rollback, pi `compaction`/`model_change`) still return `ErrNoMeasurement` (exit 1) when no turn follows, while earlier compactions in a session still include pre-compaction turns in `session` totals
-- [ ] A-011 R6: Compact `gig clis --json` continues to omit `quota`, while `gig clis show codex --json` and `gig clis --json --full` include `quota: {"reader":"codex"}`
+- [x] A-010 R1: Existing invalidation rules (`compact_boundary`, Codex `context_compacted`/model-switch/rollback, pi `compaction`/`model_change`) still return `ErrNoMeasurement` (exit 1) when no turn follows, while earlier compactions in a session still include pre-compaction turns in `session` totals
+- [x] A-011 R6: Compact `gig clis --json` continues to omit `quota`, while `gig clis show codex --json` and `gig clis --json --full` include `quota: {"reader":"codex"}`
 
 ### Scenario Coverage
 
-- [ ] A-012 R3: Unit and binary tests cover synthetic multi-turn transcripts for all 7 shipped CLIs (plus legacy `gemini`), verifying both latest-turn fields and cumulative `session` totals
-- [ ] A-013 R7: Unit and binary tests cover Codex local rollout `rate_limits` (present, absent, multiple rollout files picking newest snapshot), fake `quota.argv` (valid JSON, non-zero exit, invalid JSON, timeout, not installed), and unconfigured CLIs
+- [x] A-012 R3: Unit and binary tests cover synthetic multi-turn transcripts for all 7 shipped CLIs (plus legacy `gemini`), verifying both latest-turn fields and cumulative `session` totals
+- [x] A-013 R7: Unit and binary tests cover Codex local rollout `rate_limits` (present, absent, multiple rollout files picking newest snapshot), fake `quota.argv` (valid JSON, non-zero exit, invalid JSON, timeout, not installed), and unconfigured CLIs
 
 ### Edge Cases & Error Handling
 
-- [ ] A-014 R2: Transcripts > `2 MiB` with line cuts and pathological lines do not fail or OOM; transcripts with malformed JSON lines skip them cleanly
-- [ ] A-015 R8: `gig quota` usage errors (extra args, unknown flag) exit 2 (with error envelope under `--json`), unknown CLI exits 1 with near-miss suggestion, and `quota` is reserved from role registration / shorthand
+- [x] A-014 R2: Transcripts > `2 MiB` with line cuts and pathological lines do not fail or OOM; transcripts with malformed JSON lines skip them cleanly
+- [x] A-015 R8: `gig quota` usage errors (extra args, unknown flag) exit 2 (with error envelope under `--json`), unknown CLI exits 1 with near-miss suggestion, and `quota` is reserved from role registration / shorthand
 
 ### Code Quality
 
-- [ ] A-016 Pattern consistency: New code in `internal/chats`, `internal/clis`, `internal/quota`, `internal/render`, and `cmd/gig` follows neighboring naming, error handling, and structure patterns
-- [ ] A-017 No unnecessary duplication: Existing helpers (`openRegularFile`, `proc.Isolate`, `suggest.Nearest`, `writeEnvelope`, `columns`, `EscapeCell`) are reused rather than duplicated
-- [ ] A-018 Focused functions & named constants: Functions stay concise (no god functions >50 lines without clear reason) and limits/keys use named constants per `fab/project/code-quality.md`
-- [ ] A-019 TDD commit order: Git history shows failing `test:` commits preceding implementation commits for both Part 1 and Part 2 (Constitution IX)
+- [x] A-016 Pattern consistency: New code in `internal/chats`, `internal/clis`, `internal/quota`, `internal/render`, and `cmd/gig` follows neighboring naming, error handling, and structure patterns
+- [x] A-017 No unnecessary duplication: Existing helpers (`openRegularFile`, `proc.Isolate`, `suggest.Nearest`, `writeEnvelope`, `columns`, `EscapeCell`) are reused rather than duplicated
+- [x] A-018 Focused functions & named constants: Functions stay concise (no god functions >50 lines without clear reason) and limits/keys use named constants per `fab/project/code-quality.md`
+- [x] A-019 TDD commit order: Git history shows failing `test:` commits preceding implementation commits for both Part 1 and Part 2 (Constitution IX)
 
 ### Security
 
-- [ ] A-020 R2: Conversation text sentinels (`ZZCHATSECRETZZ`) never appear in stdout, stderr, or errors on success or failure of `gig chat stats` (Constitution X)
-- [ ] A-021 R7: `gig quota` never reads credential files (`auth.json`, `.credentials.json`), never echoes raw subprocess output on error, and the built binary links neither `net/http` nor `crypto/tls` (Constitution VII)
+- [x] A-020 R2: Conversation text sentinels (`ZZCHATSECRETZZ`) never appear in stdout, stderr, or errors on success or failure of `gig chat stats` (Constitution X)
+- [x] A-021 R7: `gig quota` never reads credential files (`auth.json`, `.credentials.json`), never echoes raw subprocess output on error, and the built binary links neither `net/http` nor `crypto/tls` (Constitution VII)
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+None — this change adds new functionality without making existing code redundant.
+
+## Deferred Findings
+
+- should-fix — `src/internal/quota/codex.go:179-219` — `reuse-existing-utility`: `readRegularTail` and `forEachTailLine` mirror the unexported `readStatsTail` and `forEachLine` helpers in `src/internal/chats/stats.go:261-340`; consider extracting a small shared internal tail/line helper if a third package needs bounded JSONL tail scanning.
+- should-fix — `src/internal/chats/stats_test.go` — Add a direct unit test for `streamJSONLLines` with lines exceeding the `bufio.Reader` 64 KiB buffer and exceeding `maxLine` to lock down the oversized-line drain branch directly.
 
 ## Assumptions
 
