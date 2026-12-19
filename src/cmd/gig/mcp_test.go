@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -98,7 +99,13 @@ func TestMCP_InstallValidationAndNoSecretEcho(t *testing.T) {
 			if strings.Contains(r.stdout, "secreturlpass99") || strings.Contains(r.stderr, "secreturlpass99") {
 				t.Errorf("leaked URL secret in output: stdout=%q stderr=%q", r.stdout, r.stderr)
 			}
-			rj := runEnv(t, o, append(tc.args, "--json")...)
+			jsonArgs := append([]string(nil), tc.args...)
+			if idx := slices.Index(jsonArgs, "--"); idx >= 0 {
+				jsonArgs = append(append(jsonArgs[:idx:idx], "--json"), jsonArgs[idx:]...)
+			} else {
+				jsonArgs = append(jsonArgs, "--json")
+			}
+			rj := runEnv(t, o, jsonArgs...)
 			if code, _ := errorEnvelope(t, rj); rj.exit != 2 || code != "usage" {
 				t.Errorf("--json exit=%d code=%q, want 2/usage", rj.exit, code)
 			}
@@ -180,8 +187,16 @@ func TestMCP_InstallListStatusAndRemoveLifecycle(t *testing.T) {
 	}
 	stRows := mcpRows(t, st)
 	for _, r := range stRows {
-		if r["state"] != "current" {
-			t.Errorf("expected current, got %+v", r)
+		if r["server"] == "linear" && r["state"] != "current" {
+			t.Errorf("expected linear current, got %+v", r)
+		}
+		if r["server"] == "remote" {
+			if r["cli"] == "claude" && r["state"] != "current" {
+				t.Errorf("expected claude remote current, got %+v", r)
+			}
+			if r["cli"] != "claude" && r["state"] != "missing" {
+				t.Errorf("expected non-claude remote missing, got %+v", r)
+			}
 		}
 	}
 
@@ -268,7 +283,7 @@ func TestCLIsShowAndFullIncludeMCP(t *testing.T) {
 
 func TestMCP_CompletionAndHelpDump(t *testing.T) {
 	o := opts{env: isolatedPATH(t)}
-	checkCompletion(t, o, []string{"ls", "status", "install", "rm"}, ":4", "mcp", "")
+	checkCompletionRequest(t, o, "__completeNoDesc", []string{"install", "ls", "rm", "status"}, ":4", "mcp", "")
 	allCLIs := []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}
 	checkCompletion(t, o, allCLIs, ":4", "mcp", "ls", "")
 	checkCompletion(t, o, allCLIs, ":4", "mcp", "install", "--cli", "")
