@@ -1,0 +1,54 @@
+id: 0pqq
+name: 261219-0pqq-cumulative-chat-stats-local-quota
+created: 2026-12-19T20:27:17Z
+created_by: sahil-noon
+change_type: feat
+issues: []
+progress:
+    intake: done
+    apply: done
+    review: active
+    hydrate: pending
+    ship: pending
+    review-pr: pending
+plan:
+    generated: true
+    task_count: 9
+    acceptance_count: 21
+    acceptance_completed: 0
+confidence:
+    certain: 5
+    confident: 3
+    tentative: 0
+    unresolved: 0
+    score: 4.9
+    fuzzy: true
+    dimensions:
+        signal: 80.0
+        reversibility: 88.1
+        competence: 82.5
+        disambiguation: 77.5
+stage_metrics:
+    intake: {started_at: "2026-12-19T20:27:17Z", driver: fab-new, iterations: 1, completed_at: "2026-12-19T20:34:27Z", first_started_at: "2026-12-19T20:27:17Z", active_s: 158}
+    apply: {started_at: "2026-12-19T20:34:27Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:52:34Z", first_started_at: "2026-12-19T20:34:27Z", active_s: 1087}
+    review: {started_at: "2026-12-19T20:52:34Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-19T20:52:34Z"}
+prs: []
+base_branch: main
+change_type_source: explicit
+true_impact:
+    added: 2607
+    deleted: 322
+    net: 2285
+    excluding:
+        added: 2377
+        deleted: 306
+        net: 2071
+    tests:
+        added: 961
+        deleted: 17
+        net: 944
+    computed_at: "2026-12-19T20:52:34Z"
+    computed_at_stage: apply
+# base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
+# true_impact: lazily created on first stage-finish that computes it (no placeholder here).
+last_updated: 2026-12-19T20:52:34Z
