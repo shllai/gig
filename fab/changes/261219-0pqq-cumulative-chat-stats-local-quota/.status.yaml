@@ -9,7 +9,7 @@ progress:
     apply: done
     review: done
     hydrate: done
-    ship: active
+    ship: done
     review-pr: pending
 plan:
     generated: true
@@ -33,14 +33,15 @@ stage_metrics:
     apply: {started_at: "2026-12-19T20:34:27Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:52:34Z", first_started_at: "2026-12-19T20:34:27Z", active_s: 1087}
     review: {started_at: "2026-12-19T20:52:34Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T21:00:55Z", first_started_at: "2026-12-19T20:52:34Z", active_s: 501}
     hydrate: {started_at: "2026-12-19T21:00:55Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T21:03:53Z", first_started_at: "2026-12-19T21:00:55Z", active_s: 178}
-    ship: {started_at: "2026-12-19T21:03:53Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-19T21:03:53Z"}
-prs: []
+    ship: {started_at: "2026-12-19T21:03:53Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T21:06:38Z", first_started_at: "2026-12-19T21:03:53Z", active_s: 165}
+prs:
+    - https://github.com/shllai/gig/pull/76
 base_branch: main
 change_type_source: explicit
 true_impact:
-    added: 2985
-    deleted: 322
-    net: 2663
+    added: 3141
+    deleted: 354
+    net: 2787
     excluding:
         added: 2375
         deleted: 306
@@ -49,9 +50,9 @@ true_impact:
         added: 959
         deleted: 17
         net: 942
-    computed_at: "2026-12-19T21:03:53Z"
-    computed_at_stage: hydrate
+    computed_at: "2026-12-19T21:06:38Z"
+    computed_at_stage: ship
 summary: Add cumulative session stats and offline pricing to gig chat stats across all 7 CLIs, plus local non-secret quota facts and gig quota
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-19T21:03:53Z
+last_updated: 2026-12-19T21:06:38Z
