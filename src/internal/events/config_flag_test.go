@@ -143,8 +143,22 @@ func TestConfigFlag_AlreadyTrueDoesNotFlip(t *testing.T) {
 func TestConfigFlag_RefusesDotDotAndMalformedTOML(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	t.Run("dotdot via env", func(t *testing.T) {
-		t.Setenv("CODEX_HOME", filepath.Join(t.TempDir(), "..", "escape"))
+		t.Setenv("CODEX_HOME", t.TempDir()+"/../escape")
 		cf := testConfigFlag("${CODEX_HOME:-~/.codex}/config.toml")
+		_, _, _, _, err := ensureConfigFlag(cf, false)
+		var dd *DotDotPathError
+		if !errors.As(err, &dd) {
+			t.Errorf("err = %v, want DotDotPathError", err)
+		}
+	})
+
+	t.Run("dotdot via symlink", func(t *testing.T) {
+		dir := t.TempDir()
+		link := filepath.Join(dir, "config.toml")
+		if err := os.Symlink("../escape.toml", link); err != nil {
+			t.Fatal(err)
+		}
+		cf := testConfigFlag(link)
 		_, _, _, _, err := ensureConfigFlag(cf, false)
 		var dd *DotDotPathError
 		if !errors.As(err, &dd) {

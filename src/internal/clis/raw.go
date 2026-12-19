@@ -53,6 +53,7 @@ type rawEvents struct {
 	Installer  *EventInstaller        `yaml:"installer"`
 	Path       *string                `yaml:"path"`
 	DisableEnv *string                `yaml:"disable_env"`
+	ConfigFlag *EventConfigFlag       `yaml:"config_flag"`
 	Moments    map[string][]EventHook `yaml:"moments"`
 	Payload    *rawEventPayload       `yaml:"payload"`
 	Reply      *string                `yaml:"reply"`

@@ -396,6 +396,13 @@ func Install(o InstallOptions) InstallOutcome {
 		out.CLIs = append(out.CLIs, CLIAction{Action: ActionFailed, Error: err.Error()})
 		return out
 	}
+	prevRecords, _ := ReadFullRecords(o.Root)
+	prevRec := prevRecords[o.By]
+	rec := Record{
+		Argv:               o.Argv,
+		CodexConfigEnabled: prevRec.CodexConfigEnabled,
+		CodexConfigPrev:    prevRec.CodexConfigPrev,
+	}
 	processed := 0
 	for _, def := range o.CLIs {
 		if c, dup := conflicts[def.Name]; dup {
@@ -412,6 +419,26 @@ func Install(o InstallOptions) InstallOutcome {
 		if err != nil {
 			action.Action = ActionFailed
 			action.Error = err.Error()
+		} else if def.Events.ConfigFlag != nil {
+			_, cfChanged, flipped, prev, cfErr := ensureConfigFlag(def.Events.ConfigFlag, o.DryRun)
+			if cfErr != nil {
+				action.Action = ActionFailed
+				action.Error = cfErr.Error()
+			} else {
+				if cfChanged && action.Action == ActionUnchanged {
+					if o.DryRun {
+						action.Action = ActionWouldWrite
+					} else {
+						action.Action = ActionWritten
+					}
+				}
+				if flipped {
+					if !rec.CodexConfigEnabled && prev == "false" {
+						rec.CodexConfigPrev = "false"
+					}
+					rec.CodexConfigEnabled = true
+				}
+			}
 		}
 		if action.Action == ActionWritten || action.Action == ActionUnchanged {
 			processed++
@@ -419,7 +446,7 @@ func Install(o InstallOptions) InstallOutcome {
 		out.CLIs = append(out.CLIs, action)
 	}
 	if !o.DryRun && processed > 0 {
-		if err := WriteRecord(o.Root, o.By, o.Argv); err != nil {
+		if err := WriteFullRecord(o.Root, o.By, rec); err != nil {
 			out.RecordErr = err.Error()
 		}
 	}
@@ -462,6 +489,9 @@ func Remove(o RemoveOptions) RemoveOutcome {
 		out.CLIs = append(out.CLIs, CLIAction{Action: ActionFailed, Error: err.Error()})
 		return out
 	}
+	allRecords, _ := ReadFullRecords(o.Root)
+	byRec, hasByRec := allRecords[o.By]
+	clearOwnership := false
 	for _, def := range o.CLIs {
 		if c, dup := conflicts[def.Name]; dup {
 			out.CLIs = append(out.CLIs, CLIAction{CLI: def.Name, Path: c.Path, Action: ActionFailed, Error: conflictMessage(c)})
@@ -477,6 +507,33 @@ func Remove(o RemoveOptions) RemoveOutcome {
 		if err != nil {
 			action.Action = ActionFailed
 			action.Error = err.Error()
+		} else if def.Events.ConfigFlag != nil {
+			snap, snapErr := inst.Present(def)
+			if snapErr != nil {
+				action.Action = ActionFailed
+				action.Error = snapErr.Error()
+			} else if len(otherPresentTools(snap.Tools, o.By)) == 0 {
+				if hasByRec && byRec.CodexConfigEnabled {
+					cfChanged, cfErr := revertConfigFlag(def.Events.ConfigFlag, byRec.CodexConfigPrev, o.DryRun)
+					if cfErr != nil {
+						action.Action = ActionFailed
+						action.Error = cfErr.Error()
+					} else {
+						clearOwnership = true
+						if cfChanged && action.Action == ActionAbsent {
+							if o.DryRun {
+								action.Action = ActionWouldRm
+							} else {
+								action.Action = ActionRemoved
+							}
+						}
+					}
+				}
+			} else if !o.DryRun && hasByRec && byRec.CodexConfigEnabled {
+				if handoffRecordOwnership(o.Root, otherPresentTools(snap.Tools, o.By), allRecords, byRec) {
+					clearOwnership = true
+				}
+			}
 		}
 		out.CLIs = append(out.CLIs, action)
 	}
@@ -484,6 +541,12 @@ func Remove(o RemoveOptions) RemoveOutcome {
 		removed, err := RemoveRecord(o.Root, o.By)
 		out.RecordRemoved = removed
 		if err != nil {
+			out.RecordErr = err.Error()
+		}
+	} else if o.Explicit && !o.DryRun && clearOwnership && hasByRec {
+		byRec.CodexConfigEnabled = false
+		byRec.CodexConfigPrev = ""
+		if err := WriteFullRecord(o.Root, o.By, byRec); err != nil {
 			out.RecordErr = err.Error()
 		}
 	}
@@ -496,6 +559,33 @@ func Remove(o RemoveOptions) RemoveOutcome {
 		out.Failed = true
 	}
 	return out
+}
+
+func otherPresentTools(tools []string, self string) []string {
+	var out []string
+	for _, t := range tools {
+		if t != self {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func handoffRecordOwnership(root string, others []string, allRecords map[string]Record, from Record) bool {
+	for _, other := range others {
+		otherRec, ok := allRecords[other]
+		if !ok {
+			continue
+		}
+		otherRec.CodexConfigEnabled = true
+		if otherRec.CodexConfigPrev == "" {
+			otherRec.CodexConfigPrev = from.CodexConfigPrev
+		}
+		if err := WriteFullRecord(root, other, otherRec); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 // StatusOptions is one `gig events status` run.

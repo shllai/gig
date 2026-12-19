@@ -54,13 +54,17 @@ chat:
   fork: ["fork", "{id}"]
 start_prompt: argument
 verified: "0.179.0"
-# Events: Codex CLI 0.174.0 hooks.json (same nested shape as Claude; hooks.json
-# only, never config.toml). Subagent events are deliberately not mapped. New
-# hooks stay inactive until reviewed under /hooks.
+# Events: Codex CLI hooks.json (same nested shape as Claude) plus automatic
+# features.codex_hooks = true in config.toml. New hooks stay inactive until
+# reviewed under /hooks.
 events:
   installer: { reader: nested-json }
   path: "${CODEX_HOME:-~/.codex}/hooks.json"
   disable_env: GIG_HOOKS_DISABLED
+  config_flag:
+    path: "${CODEX_HOME:-~/.codex}/config.toml"
+    section: features
+    key: codex_hooks
   moments:
     session_start:  [{ event: SessionStart }]
     turn_start:     [{ event: UserPromptSubmit }]
@@ -73,7 +77,7 @@ events:
     subagent_start: [{ event: SubagentStart }]
     subagent_end:   [{ event: SubagentStop }]
   payload: { chat_field: session_id, mid_turn_sources: [compact] }
-  note: "Codex skips new hooks until they are trusted: run codex, open /hooks and trust them."
+  note: "gig enables features.codex_hooks in config.toml automatically. Codex still skips new hooks until they are trusted: run codex, open /hooks and trust them."
 auth:
   check:
     files: ["${CODEX_HOME:-~/.codex}/auth.json"]

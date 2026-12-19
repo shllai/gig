@@ -16,10 +16,19 @@ import (
 )
 
 const (
-	recordDirName = "events.d"
-	recordExt     = ".yaml"
-	recordKeyArgv = "argv"
+	recordDirName           = "events.d"
+	recordExt               = ".yaml"
+	recordKeyArgv           = "argv"
+	recordKeyConfigEnabled  = "codex_config_enabled"
+	recordKeyConfigPrevious = "codex_config_prev"
 )
+
+// Record is one tool's registration stored in events.d/<tool>.yaml.
+type Record struct {
+	Argv               []string `yaml:"argv"`
+	CodexConfigEnabled bool     `yaml:"codex_config_enabled,omitempty"`
+	CodexConfigPrev    string   `yaml:"codex_config_prev,omitempty"`
+}
 
 // RecordPath is where a tool's install registration lives under root.
 func RecordPath(root, tool string) string {
@@ -31,7 +40,17 @@ func RecordPath(root, tool string) string {
 // (including a non-regular one, which is refused without blocking) is skipped
 // with a warning.
 func ReadRecords(root string) (map[string][]string, []string) {
-	out := map[string][]string{}
+	full, warnings := ReadFullRecords(root)
+	out := make(map[string][]string, len(full))
+	for name, rec := range full {
+		out[name] = rec.Argv
+	}
+	return out, warnings
+}
+
+// ReadFullRecords reads every events.d record with ownership metadata.
+func ReadFullRecords(root string) (map[string]Record, []string) {
+	out := map[string]Record{}
 	dir := filepath.Join(root, recordDirName)
 	files, err := os.ReadDir(dir)
 	if err != nil {
@@ -44,55 +63,72 @@ func ReadRecords(root string) (map[string][]string, []string) {
 		}
 		name := strings.TrimSuffix(f.Name(), recordExt)
 		path := filepath.Join(dir, f.Name())
-		argv, err := readRecord(path)
+		rec, err := readFullRecord(path)
 		if err != nil {
 			warnings = append(warnings, fmt.Sprintf("skipping %s: %v", path, err))
 			continue
 		}
-		out[name] = argv
+		out[name] = rec
 	}
 	return out, warnings
 }
 
-func readRecord(path string) ([]string, error) {
+func readFullRecord(path string) (Record, error) {
 	// A FIFO or oversized file at a record's name is refused without blocking,
 	// the same way a config file is.
 	body, exists, err := readConfig(path)
 	if err != nil {
-		return nil, err
+		return Record{}, err
 	}
 	if !exists || strings.TrimSpace(body) == "" {
-		return nil, fmt.Errorf("no %q list", recordKeyArgv)
+		return Record{}, fmt.Errorf("no %q list", recordKeyArgv)
 	}
 	var doc yaml.Node
 	if err := yaml.NewDecoder(bytes.NewReader([]byte(body))).Decode(&doc); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil, fmt.Errorf("no %q list", recordKeyArgv)
+			return Record{}, fmt.Errorf("no %q list", recordKeyArgv)
 		}
 		line, _, _ := strings.Cut(err.Error(), "\n")
-		return nil, fmt.Errorf("invalid YAML: %s", line)
+		return Record{}, fmt.Errorf("invalid YAML: %s", line)
 	}
 	if len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("expected a mapping with the key %q", recordKeyArgv)
+		return Record{}, fmt.Errorf("expected a mapping with the key %q", recordKeyArgv)
 	}
+	var rec Record
+	var hasArgv bool
 	pairs := doc.Content[0].Content
 	for i := 0; i+1 < len(pairs); i += 2 {
-		if pairs[i].Value != recordKeyArgv {
-			continue
+		switch pairs[i].Value {
+		case recordKeyArgv:
+			argv, err := hooks.ArgvList(pairs[i+1])
+			if err != nil {
+				return Record{}, err
+			}
+			rec.Argv = argv
+			hasArgv = true
+		case recordKeyConfigEnabled:
+			_ = pairs[i+1].Decode(&rec.CodexConfigEnabled)
+		case recordKeyConfigPrevious:
+			_ = pairs[i+1].Decode(&rec.CodexConfigPrev)
 		}
-		return hooks.ArgvList(pairs[i+1])
 	}
-	return nil, fmt.Errorf("no %q list", recordKeyArgv)
+	if !hasArgv {
+		return Record{}, fmt.Errorf("no %q list", recordKeyArgv)
+	}
+	return rec, nil
 }
 
 // WriteRecord stores tool's argv atomically.
 func WriteRecord(root, tool string, argv []string) error {
+	return WriteFullRecord(root, tool, Record{Argv: argv})
+}
+
+// WriteFullRecord stores tool's full registration record atomically.
+func WriteFullRecord(root, tool string, rec Record) error {
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
-	if err := enc.Encode(struct {
-		Argv []string `yaml:"argv"`
-	}{argv}); err != nil {
+	if err := enc.Encode(rec); err != nil {
 		return err
 	}
 	if err := enc.Close(); err != nil {

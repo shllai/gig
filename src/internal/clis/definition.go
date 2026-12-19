@@ -194,12 +194,21 @@ type EventInstaller struct {
 	Reader string `yaml:"reader" json:"reader"`
 }
 
+// EventConfigFlag describes a boolean key in a TOML config file that must be
+// enabled for the CLI's hooks to fire (e.g., Codex's features.codex_hooks = true).
+type EventConfigFlag struct {
+	Path    string `yaml:"path" json:"path"`
+	Section string `yaml:"section" json:"section"`
+	Key     string `yaml:"key" json:"key"`
+}
+
 // Events is a CLI's lifecycle-event facts: how to write its hook config, where,
 // which native events mean which moments, and what its hook payload carries.
 type Events struct {
 	Installer  *EventInstaller        `yaml:"installer" json:"installer"`
 	Path       string                 `yaml:"path" json:"path"`
 	DisableEnv string                 `yaml:"disable_env,omitempty" json:"disable_env,omitempty"`
+	ConfigFlag *EventConfigFlag       `yaml:"config_flag,omitempty" json:"config_flag,omitempty"`
 	Moments    map[string][]EventHook `yaml:"moments" json:"moments"`
 	Payload    *EventPayload          `yaml:"payload,omitempty" json:"payload,omitempty"`
 	Reply      string                 `yaml:"reply,omitempty" json:"reply,omitempty"`

@@ -3,9 +3,12 @@ package clis
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
+
+var tomlBareKeyRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // The built-in installers an `events.installer.reader` may name.
 const (
@@ -29,7 +32,7 @@ func checkRawEvents(e *rawEvents) error {
 	if e == nil {
 		return nil
 	}
-	if e.Installer == nil && e.Path == nil && e.DisableEnv == nil && e.Moments == nil && e.Payload == nil && e.Reply == nil && e.Note == nil {
+	if e.Installer == nil && e.Path == nil && e.DisableEnv == nil && e.ConfigFlag == nil && e.Moments == nil && e.Payload == nil && e.Reply == nil && e.Note == nil {
 		return errors.New("events must set at least one key")
 	}
 	if e.Installer != nil {
@@ -45,6 +48,9 @@ func checkRawEvents(e *rawEvents) error {
 	}
 	if e.DisableEnv != nil && *e.DisableEnv != "" && !envNameRE.MatchString(*e.DisableEnv) {
 		return fmt.Errorf("events.disable_env %q must be a bare environment variable name", *e.DisableEnv)
+	}
+	if err := checkConfigFlag(e.ConfigFlag); err != nil {
+		return err
 	}
 	if e.Moments != nil {
 		if err := checkMoments(e.Moments); err != nil {
@@ -136,6 +142,22 @@ func checkMoments(moments map[string][]EventHook) error {
 	return nil
 }
 
+func checkConfigFlag(cf *EventConfigFlag) error {
+	if cf == nil {
+		return nil
+	}
+	if !validSkillDir(cf.Path) {
+		return fmt.Errorf("events.config_flag.path %q must be ~, a ~/ or / path, or ${NAME:-default} with a ~/-, /- or ~-default", cf.Path)
+	}
+	if !tomlBareKeyRE.MatchString(cf.Section) {
+		return fmt.Errorf("events.config_flag.section %q must be a bare TOML key matching ^[A-Za-z0-9_-]+$", cf.Section)
+	}
+	if !tomlBareKeyRE.MatchString(cf.Key) {
+		return fmt.Errorf("events.config_flag.key %q must be a bare TOML key matching ^[A-Za-z0-9_-]+$", cf.Key)
+	}
+	return nil
+}
+
 // checkEvents validates the merged events block: installer and path are
 // required once any events key is set.
 func checkEvents(e *Events) error {
@@ -153,6 +175,9 @@ func checkEvents(e *Events) error {
 	}
 	if e.DisableEnv != "" && !envNameRE.MatchString(e.DisableEnv) {
 		return fmt.Errorf("events.disable_env %q must be a bare environment variable name", e.DisableEnv)
+	}
+	if err := checkConfigFlag(e.ConfigFlag); err != nil {
+		return err
 	}
 	if err := checkMoments(e.Moments); err != nil {
 		return err
@@ -179,6 +204,9 @@ func overlayEvents(d *Definition, e *rawEvents) {
 	}
 	if e.DisableEnv != nil {
 		d.Events.DisableEnv = *e.DisableEnv
+	}
+	if e.ConfigFlag != nil {
+		d.Events.ConfigFlag = e.ConfigFlag
 	}
 	if e.Reply != nil {
 		d.Events.Reply = *e.Reply
