@@ -18,7 +18,7 @@ func mcpCmd() *cobra.Command {
 	var unused bool
 	cmd := &cobra.Command{
 		Use:   "mcp",
-		Short: "Install, remove and inspect MCP servers in agent CLIs' configs",
+		Short: "Install, remove and inspect MCP configs in agent CLIs",
 		Long: `Install, remove and inspect tool-owned MCP (Model Context Protocol) server
 entries across agent CLIs' own configuration files.
 

@@ -15,6 +15,7 @@ The first cut is built and released (`v0.2.0`, in the Homebrew tap and the `shll
 - **Context hooks**: `gig hook ls|add|rm`. A hook names the preset for where you are.
 - **Model discovery**: `gig models [cli]`, cached for 24 hours.
 - **Chats**: `gig chat path <cli>:<id>` and `gig chat ls` locate an agent CLI's conversations without reading them, and `gig chat stats <cli>:<id>` reports the latest turn's token use from numeric metadata only; `--resume`/`--fork` on `who` and `start` reopen or branch one.
+- **MCP**: `gig mcp ls|status|install|rm` inspects MCP server configurations (redacting secret values) and safely manages `_gig_owner`-marked server entries across CLIs (`mcp.d/<tool>.yaml` records, `mcp:<cli>` doctor checks).
 - **Toolkit plumbing**: `gig skill`, `gig update`, `gig --version`, the hidden `help-dump`.
 
 Plans are in `fab/plans/sahil/`. `26-12-01-gig-first-cut.md` is the specification of what is built ("Reference: the contracts"); `26-12-03-gig-quality-of-life.md` is the work in progress and wins where the two disagree. Changes are developed tests first (Constitution IX).
@@ -41,6 +42,7 @@ src/
     envelope/       # the schema-1 JSON envelope and the typed error that carries an exit code
     hooks/          # context hooks: hooks.d files, running them with the 300 ms limit
     launch/         # builds the agent's argv and env, finds the binary, execs it (start) or runs it (run)
+    mcp/            # MCP config inspection & _gig_owner-marked install/rm/status across json-map, toml-table, opencode-json
     models/         # model discovery for `gig models`: per-CLI readers, merge with the definition, 24 h cache
     presets/        # presets: load, flatten, validate, write; the repo's gig.yaml; shipped/*.yaml
     proc/           # what the child-process runners share (exit status, process-group isolation)
