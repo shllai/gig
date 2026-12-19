@@ -454,4 +454,3 @@ func TestChatStats_CumulativeSessionJSONAndStreaming(t *testing.T) {
 		t.Errorf("cost = (%v, %v)", got.Session.CostSource, got.Session.EstimatedCostUSD)
 	}
 }
-

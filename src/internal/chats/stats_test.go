@@ -915,4 +915,3 @@ func TestReadStats_StreamsUpToScanLimitAndOmitsSessionAboveLimit(t *testing.T) {
 		t.Errorf("oversized got = %+v, want UsedTokens=100 and Session=nil", oversized)
 	}
 }
-
