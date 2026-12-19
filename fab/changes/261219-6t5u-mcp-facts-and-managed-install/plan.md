@@ -197,13 +197,13 @@ For each targeted CLI (all installed CLIs with `mcp:` by default, or the `--cli`
 
 - [x] T004 Write failing unit tests in `src/internal/mcp/mcp_test.go` covering safe file I/O (symlinks, FIFOs, `..` paths), secret redaction (env/header key names only, URL userinfo stripping), `json-map` / `toml-table` / `opencode-json` readers & writers, `_gig_owner` collision refusal (user-owned & other-tool), `$REF`/toggle-only env validation without secret echoing, TOML comment/sibling preservation and subtable cleanup, `mcp.d/<tool>.yaml` records, and `List`/`Status`/`Install`/`Remove` semantics; commit `test:` <!-- R4, R5, R6, R7, R8 -->
 - [x] T005 Implement `src/internal/mcp/` core infrastructure: `types.go`, `fileio.go` (safe path expansion, regular-file & symlink/FIFO/size guards, atomic writes), `record.go` (`mcp.d/<tool>.yaml` fail-open read + atomic write/remove), and `validate.go` (`--by`, server `<name>`, `--env` `$REF`/toggle check without echoing secrets, `--url` validation refusing credentials) <!-- R4, R5, R6 -->
-- [x] T006 Implement the three built-in MCP installers in `src/internal/mcp/`: `install_json.go` (`json-map` and `opencode-json` dot-path JSON readers/writers with `url`/`serverUrl` read support and key-preserving edits) and `install_toml.go` (`toml-table` line-preserving atomic reader/writer/remover preserving comments, unrelated tables, and handling `[<key>.<name>.*]` subtables) <!-- R4, R7, R8 -->
-- [x] T007 Implement high-level operations in `src/internal/mcp/mcp.go` (`ListRows`, `Status`, `Install`, `Remove`) and verify all `src/internal/mcp/` tests pass; commit implementation <!-- R4, R5, R6, R7, R8 -->
+- [x] T006 Implement the three built-in MCP installers in `src/internal/mcp/`: `install_json.go` (`json-map` and `opencode-json` dot-path JSON readers/writers with `url`/`serverUrl` read support and key-preserving edits) and `install_toml.go` (`toml-table` line-preserving atomic reader/writer/remover preserving comments, unrelated tables, and handling `[<key>.<name>.*]` subtables) <!-- R4, R7, R8 --> <!-- rework: extract shared jsonedit & tomledit packages reused by both internal/events and internal/mcp; remove unused fields (hasArgs or include in canonical key, tomlContext.outside/finalDepth); fix TOML header subtables to set extraKeys=true and strip trailing comments in parseTOMLInlineTable -->
+- [x] T007 Implement high-level operations in `src/internal/mcp/mcp.go` (`ListRows`, `Status`, `Install`, `Remove`) and verify all `src/internal/mcp/` tests pass; commit implementation <!-- R4, R5, R6, R7, R8 --> <!-- rework: add tests for TOML header subtable drift, empty args=[] drift, and inline table trailing comments; remove unreachable ErrNotExist branch in record.go if clean -->
 
 ### Phase 4: CLI Surface, Rendering & Doctor Integration (Parts 2b, 3, 4a)
 
 - [x] T008 Write failing binary end-to-end tests in `src/cmd/gig/mcp_test.go` and `src/cmd/gig/mcp_doctor_test.go` (isolated temp `HOME` + fake CLIs on `PATH`) testing `gig mcp ls`, `gig mcp status`, `gig mcp install` (stdio, `--env`, `--url`, `--dry-run`, `--cli`, user/other-tool collision refusal, secret-literal refusal with zero secret echo), `gig mcp rm` (single server & all-for-tool, user/other-tool preservation, uninstalled CLI removal), `gig doctor` `mcp:<cli>` ok/warn rows, and `gig clis show --json` / `--full` `mcp` field; commit `test:` <!-- R4, R5, R6, R7, R8, R9 -->
-- [x] T009 Implement `src/internal/render/mcp.go`, `src/cmd/gig/mcp.go`, register `mcpCmd()` in `src/cmd/gig/main.go`, and wire completions in `src/cmd/gig/complete.go` <!-- R4, R5, R6, R7, R8, R10 -->
+- [x] T009 Implement `src/internal/render/mcp.go`, `src/cmd/gig/mcp.go`, register `mcpCmd()` in `src/cmd/gig/main.go`, and wire completions in `src/cmd/gig/complete.go` <!-- R4, R5, R6, R7, R8, R10 --> <!-- rework: reuse validateBy from src/cmd/gig/events.go instead of duplicating validateMCPBy -->
 - [x] T010 Implement `src/internal/doctor/mcp.go` (`CheckMCPPrefix = "mcp:"`, `captureMCPChecks`) and wire into `src/internal/doctor/paths.go` and `src/internal/doctor/report.go`; verify all `src/cmd/gig/` and `src/internal/doctor/` tests pass; commit implementation <!-- R9 -->
 
 ### Phase 5: Living Support Matrix, Docs, Skill Sync & Demo Evidence (Part 4b)
@@ -224,49 +224,53 @@ For each targeted CLI (all installed CLIs with `mcp:` by default, or the `--cli`
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `fab/project/constitution.md` is bumped to `1.10.0` with Principle XI covering `gig mcp` alongside `gig events` under content-based ownership rules, Principle V naming the expanded facts, and `src/cmd/gig/events.go` help updated
-- [ ] A-002 R2: `clis.Definition` parses, validates, flattens (replace-whole), and surfaces `mcp:` in `gig clis show` and `gig clis --json --full` while omitting it from compact `gig clis --json`
-- [ ] A-003 R3: All 7 shipped CLI YAMLs (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `kimi`) carry their verified `mcp:` blocks and load cleanly
-- [ ] A-004 R4: `gig mcp ls [cli] [--json]` lists installed MCP-capable CLIs (or a named CLI) with format, path, existence, and server summaries (`owner`, `transport`, `env_keys`, `header_keys`) without exposing any secret values
-- [ ] A-005 R5: `gig mcp status [--json]` reports `current`, `stale`, `dangling`, and `missing` rows from `mcp.d/` and on-disk configs and exits `1` when an installed CLI has stale/dangling/unreadable state
-- [ ] A-006 R6: `gig mcp install` enforces all flag/arg validations (`--by`, `<name>`, stdio vs `--url`, `--env` `$REF`/toggle only) with exit `2` before touching files
-- [ ] A-007 R7: `gig mcp install` writes `_gig_owner`-marked entries atomically across `json-map`, `toml-table`, and `opencode-json`, updates `mcp.d/<tool>.yaml`, supports `--dry-run`, and refuses user-owned or other-tool collisions without touching the file
-- [ ] A-008 R8: `gig mcp rm` removes only entries carrying `_gig_owner == <tool>` (single server or all-for-tool), cleans TOML subtables and `mcp.d/` records appropriately, preserves user and other-tool servers, and works on uninstalled CLIs
-- [ ] A-009 R9: `gig doctor` emits `mcp:<cli>` checks (`ok` or non-fatal `warn`) for installed CLIs with marked MCP entries, and `who`/`start`/`run` never invoke `internal/mcp`
-- [ ] A-010 R10: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, `src/cmd/gig/skill.md`, `fab/project/context.md`, and `docs/demos/mcp.demo` are updated and synced
+- [x] A-001 R1: `fab/project/constitution.md` is bumped to `1.10.0` with Principle XI covering `gig mcp` alongside `gig events` under content-based ownership rules, Principle V naming the expanded facts, and `src/cmd/gig/events.go` help updated
+- [x] A-002 R2: `clis.Definition` parses, validates, flattens (replace-whole), and surfaces `mcp:` in `gig clis show` and `gig clis --json --full` while omitting it from compact `gig clis --json`
+- [x] A-003 R3: All 7 shipped CLI YAMLs (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `kimi`) carry their verified `mcp:` blocks and load cleanly
+- [x] A-004 R4: `gig mcp ls [cli] [--json]` lists installed MCP-capable CLIs (or a named CLI) with format, path, existence, and server summaries (`owner`, `transport`, `env_keys`, `header_keys`) without exposing any secret values
+- [x] A-005 R5: `gig mcp status [--json]` reports `current`, `stale`, `dangling`, and `missing` rows from `mcp.d/` and on-disk configs and exits `1` when an installed CLI has stale/dangling/unreadable state
+- [x] A-006 R6: `gig mcp install` enforces all flag/arg validations (`--by`, `<name>`, stdio vs `--url`, `--env` `$REF`/toggle only) with exit `2` before touching files
+- [x] A-007 R7: `gig mcp install` writes `_gig_owner`-marked entries atomically across `json-map`, `toml-table`, and `opencode-json`, updates `mcp.d/<tool>.yaml`, supports `--dry-run`, and refuses user-owned or other-tool collisions without touching the file
+- [x] A-008 R8: `gig mcp rm` removes only entries carrying `_gig_owner == <tool>` (single server or all-for-tool), cleans TOML subtables and `mcp.d/` records appropriately, preserves user and other-tool servers, and works on uninstalled CLIs
+- [x] A-009 R9: `gig doctor` emits `mcp:<cli>` checks (`ok` or non-fatal `warn`) for installed CLIs with marked MCP entries, and `who`/`start`/`run` never invoke `internal/mcp`
+- [x] A-010 R10: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, `src/cmd/gig/skill.md`, `fab/project/context.md`, and `docs/demos/mcp.demo` are updated and synced
 
 ### Behavioral Correctness
 
-- [ ] A-011 R7: Installing into an empty config, a config with existing user servers, and a config with another tool's servers succeeds cleanly and is idempotent (`unchanged` on repeat)
-- [ ] A-012 R7: `toml-table` install and removal preserve existing Codex comments, `[features]`, and sibling `[mcp_servers.<other>]` tables without corruption
-- [ ] A-013 R4: `json-map` reader recognizes both `url` and `serverUrl` (e.g., user-authored `agy` configs)
+- [x] A-011 R7: Installing into an empty config, a config with existing user servers, and a config with another tool's servers succeeds cleanly and is idempotent (`unchanged` on repeat)
+- [x] A-012 R7: `toml-table` install and removal preserve existing Codex comments, `[features]`, and sibling `[mcp_servers.<other>]` tables without corruption
+- [x] A-013 R4: `json-map` reader recognizes both `url` and `serverUrl` (e.g., user-authored `agy` configs)
 
 ### Scenario Coverage
 
-- [ ] A-014 R2, R3, R4, R5, R6, R7, R8, R9: Unit and binary tests cover all GIVEN/WHEN/THEN scenarios under isolated temp `HOME` and fake `PATH` with git history showing failing `test:` commits ahead of implementation commits (Constitution IX)
+- [x] A-014 R2, R3, R4, R5, R6, R7, R8, R9: Unit and binary tests cover all GIVEN/WHEN/THEN scenarios under isolated temp `HOME` and fake `PATH` with git history showing failing `test:` commits ahead of implementation commits (Constitution IX)
 
 ### Edge Cases & Error Handling
 
-- [ ] A-015 R4, R7, R8: Symlinks, FIFOs, oversized files, malformed JSON/TOML, and `..` path components are safely refused or reported fail-open without blocking or corrupting user files
-- [ ] A-016 R7, R8: `--dry-run` writes zero files (neither CLI config nor `mcp.d/<tool>.yaml`), and per-CLI failures (unknown `--cli`, collision) do not abort sibling targets
+- [x] A-015 R4, R7, R8: Symlinks, FIFOs, oversized files, malformed JSON/TOML, and `..` path components are safely refused or reported fail-open without blocking or corrupting user files
+- [x] A-016 R7, R8: `--dry-run` writes zero files (neither CLI config nor `mcp.d/<tool>.yaml`), and per-CLI failures (unknown `--cli`, collision) do not abort sibling targets
 
 ### Code Quality
 
-- [ ] A-017 Pattern consistency: New packages and commands mirror `internal/events`, `cmd/gig/events.go`, and `internal/doctor/events.go` naming, error handling, and JSON envelope conventions
-- [ ] A-018 No unnecessary duplication: Reuses existing helpers (`clis.ExpandSkillDir`, `clis.IsEnvRef`, `clis.IsEnvToggle`, `config.AtomicWrite`, `envelope`, `toolkit`, `launch.Installed`) without duplicating utilities
-- [ ] A-019 Focused functions & named constants: Avoids god functions (>50 lines without clear reason) and magic strings (`OwnerField`, installer/action/state constants named cleanly) per `fab/project/code-quality.md`
-- [ ] A-020 TDD discipline: Test strategy (`tdd` in `fab/project/code-quality.md` / Constitution IX) followed across all behavioral parts
+- [x] A-017 Pattern consistency: New packages and commands mirror `internal/events`, `cmd/gig/events.go`, and `internal/doctor/events.go` naming, error handling, and JSON envelope conventions
+- [x] A-018 No unnecessary duplication: Reuses existing helpers (`clis.ExpandSkillDir`, `clis.IsEnvRef`, `clis.IsEnvToggle`, `config.AtomicWrite`, `envelope`, `toolkit`, `launch.Installed`) without duplicating utilities
+- [x] A-019 Focused functions & named constants: Avoids god functions (>50 lines without clear reason) and magic strings (`OwnerField`, installer/action/state constants named cleanly) per `fab/project/code-quality.md`
+- [x] A-020 TDD discipline: Test strategy (`tdd` in `fab/project/code-quality.md` / Constitution IX) followed across all behavioral parts
 
 ### Security
 
-- [ ] A-021 R4, R6: Literal secrets passed to `--env` or embedded credentials in `--url` are refused without echoing the secret value; `gig mcp ls` never outputs env values or HTTP header values (Constitution VII)
-- [ ] A-022 R10: Built binary links zero `net/http` or `crypto/tls` symbols (existing link-check test passes)
+- [x] A-021 R4, R6: Literal secrets passed to `--env` or embedded credentials in `--url` are refused without echoing the secret value; `gig mcp ls` never outputs env values or HTTP header values (Constitution VII)
+- [x] A-022 R10: Built binary links zero `net/http` or `crypto/tls` symbols (existing link-check test passes)
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+- None — this change adds new functionality without making existing code redundant
 
 ## Assumptions
 
