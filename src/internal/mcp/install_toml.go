@@ -633,4 +633,6 @@ func (tomlInstaller) CurrentEntry(entry presentEntry, _ *clis.Definition, tool, 
 	return entry.RawKey == desiredTOMLKey(tool, spec)
 }
 
-func init() { registerInstaller(clis.MCPInstallerTOMLTable, func() installer { return tomlInstaller{} }) }
+func init() {
+	registerInstaller(clis.MCPInstallerTOMLTable, func() installer { return tomlInstaller{} })
+}
