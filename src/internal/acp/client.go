@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
@@ -81,6 +82,7 @@ type Client struct {
 	stdin      io.WriteCloser
 	stderr     *boundedBuffer
 	frames     chan incomingFrame
+	closing    chan struct{}
 	readerDone chan struct{}
 	waitDone   chan error
 
@@ -105,26 +107,37 @@ func Start(ctx context.Context, path string, argv, env []string, cwd string) (*C
 	cmd.WaitDelay = waitDelay
 	proc.Isolate(cmd)
 
-	stdin, err := cmd.StdinPipe()
+	stdinR, stdinW, err := os.Pipe()
 	if err != nil {
 		return nil, fmt.Errorf("acp: stdin pipe: %w", err)
 	}
-	stdout, err := cmd.StdoutPipe()
+	stdoutR, stdoutW, err := os.Pipe()
 	if err != nil {
+		_ = stdinR.Close()
+		_ = stdinW.Close()
 		return nil, fmt.Errorf("acp: stdout pipe: %w", err)
 	}
 	stderr := &boundedBuffer{limit: maxStderrBytes}
+	cmd.Stdin = stdinR
+	cmd.Stdout = stdoutW
 	cmd.Stderr = stderr
 
 	if err := cmd.Start(); err != nil {
+		_ = stdinR.Close()
+		_ = stdinW.Close()
+		_ = stdoutR.Close()
+		_ = stdoutW.Close()
 		return nil, fmt.Errorf("acp: start %q: %w", argv[0], err)
 	}
+	_ = stdinR.Close()
+	_ = stdoutW.Close()
 
 	c := &Client{
 		cmd:        cmd,
-		stdin:      stdin,
+		stdin:      stdinW,
 		stderr:     stderr,
 		frames:     make(chan incomingFrame, 32),
+		closing:    make(chan struct{}),
 		readerDone: make(chan struct{}),
 		waitDone:   make(chan error, 1),
 	}
@@ -132,11 +145,21 @@ func Start(ctx context.Context, path string, argv, env []string, cwd string) (*C
 		c.waitDone <- cmd.Wait()
 		close(c.waitDone)
 	}()
-	go c.readLoop(stdout)
+	go c.readLoop(stdoutR)
 	return c, nil
 }
 
-func (c *Client) readLoop(stdout io.Reader) {
+func (c *Client) pushFrame(f incomingFrame) bool {
+	select {
+	case c.frames <- f:
+		return true
+	case <-c.closing:
+		return false
+	}
+}
+
+func (c *Client) readLoop(stdout io.ReadCloser) {
+	defer stdout.Close()
 	defer close(c.readerDone)
 	defer close(c.frames)
 	r := bufio.NewReaderSize(stdout, readBufSize)
@@ -146,14 +169,16 @@ func (c *Client) readLoop(stdout io.Reader) {
 		if len(trimmed) > 0 && trimmed[0] == '{' {
 			var msg rpcMessage
 			if jerr := json.Unmarshal(trimmed, &msg); jerr != nil {
-				c.frames <- incomingFrame{err: fmt.Errorf("acp: malformed JSON-RPC frame: %w", jerr)}
+				c.pushFrame(incomingFrame{err: fmt.Errorf("acp: malformed JSON-RPC frame: %w", jerr)})
 				return
 			}
-			c.frames <- incomingFrame{msg: msg}
+			if !c.pushFrame(incomingFrame{msg: msg}) {
+				return
+			}
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {
-				c.frames <- incomingFrame{err: err}
+				c.pushFrame(incomingFrame{err: err})
 			}
 			return
 		}
@@ -188,6 +213,7 @@ func (c *Client) ExitCode() int {
 // reaps the child process.
 func (c *Client) Close() error {
 	c.closeOnce.Do(func() {
+		close(c.closing)
 		c.writeMu.Lock()
 		_ = c.stdin.Close()
 		c.writeMu.Unlock()

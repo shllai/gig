@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"unicode/utf8"
@@ -19,8 +20,6 @@ import (
 	"github.com/sahil87/gig/internal/proc"
 	"github.com/sahil87/gig/internal/resolve"
 )
-
-const streamChunkSize = 4096
 
 // StreamLaunch is a prepared streaming run over either ACP or CLI fallback.
 type StreamLaunch struct {
@@ -100,31 +99,10 @@ func (s *StreamLaunch) runACP(ctx context.Context, stdin io.Reader, stdout, stde
 	}
 	sw := acp.NewStreamWriter(stdout)
 
-	signals := make(chan os.Signal, 8)
-	signal.Notify(signals, forwarded...)
-	defer signal.Stop(signals)
-
 	procCtx, procCancel := context.WithCancel(context.Background())
 	defer procCancel()
-	turnCtx, turnCancel := context.WithCancel(ctx)
-	defer turnCancel()
-
-	var gotSig atomic.Int32
-	sigDone := make(chan struct{})
-	go func() {
-		for {
-			select {
-			case sig := <-signals:
-				if syssig, ok := sig.(syscall.Signal); ok {
-					gotSig.CompareAndSwap(0, int32(syssig))
-				}
-				turnCancel()
-			case <-sigDone:
-				return
-			}
-		}
-	}()
-	defer close(sigDone)
+	turnCtx, gotSig, stopSignals := forwardSignalsToCancel(ctx)
+	defer stopSignals()
 
 	client, err := acp.Start(procCtx, s.path, s.argv, s.env, s.cwd)
 	if err != nil {
@@ -132,19 +110,23 @@ func (s *StreamLaunch) runACP(ctx context.Context, stdin io.Reader, stdout, stde
 	}
 	defer func() { _ = client.Close() }()
 
+	return s.runACPSession(turnCtx, client, sw, gotSig, clientVersion, promptText)
+}
+
+func (s *StreamLaunch) runACPSession(turnCtx context.Context, client *acp.Client, sw *acp.StreamWriter, gotSig *atomic.Int32, clientVersion, promptText string) (int, error) {
 	if _, err := client.Initialize(turnCtx, clientVersion); err != nil {
-		return finishACPFailure(sw, client, &gotSig, err)
+		return finishACPFailure(sw, client, gotSig, err)
 	}
 	sess, err := client.NewSession(turnCtx, s.cwd)
 	if err != nil {
-		return finishACPFailure(sw, client, &gotSig, err)
+		return finishACPFailure(sw, client, gotSig, err)
 	}
 	if err := client.ConfigureSession(turnCtx, sess, acp.ConfigureOptions{
 		Model:    s.decision.Model,
 		Effort:   s.decision.Effort,
 		Approval: s.decision.Approval,
 	}); err != nil {
-		return finishACPFailure(sw, client, &gotSig, err)
+		return finishACPFailure(sw, client, gotSig, err)
 	}
 
 	_ = sw.Emit(acp.StreamEvent{
@@ -161,7 +143,7 @@ func (s *StreamLaunch) runACP(ctx context.Context, stdin io.Reader, stdout, stde
 		_ = sw.Emit(ev)
 	})
 	if err != nil {
-		return finishACPFailure(sw, client, &gotSig, err)
+		return finishACPFailure(sw, client, gotSig, err)
 	}
 	_ = client.Close()
 
@@ -172,6 +154,32 @@ func (s *StreamLaunch) runACP(ctx context.Context, stdin io.Reader, stdout, stde
 	zero := 0
 	_ = sw.Emit(acp.StreamEvent{Type: acp.EventDone, ExitCode: &zero, StopReason: stopReason})
 	return 0, nil
+}
+
+func forwardSignalsToCancel(ctx context.Context) (context.Context, *atomic.Int32, func()) {
+	signals := make(chan os.Signal, 8)
+	signal.Notify(signals, forwarded...)
+	turnCtx, turnCancel := context.WithCancel(ctx)
+	gotSig := &atomic.Int32{}
+	done := make(chan struct{})
+	go func() {
+		for {
+			select {
+			case sig := <-signals:
+				if syssig, ok := sig.(syscall.Signal); ok {
+					gotSig.CompareAndSwap(0, int32(syssig))
+				}
+				turnCancel()
+			case <-done:
+				return
+			}
+		}
+	}()
+	return turnCtx, gotSig, func() {
+		signal.Stop(signals)
+		close(done)
+		turnCancel()
+	}
 }
 
 func finishACPFailure(sw *acp.StreamWriter, client *acp.Client, gotSig *atomic.Int32, err error) (int, error) {
@@ -210,48 +218,35 @@ func readPromptText(stdin io.Reader, stderr io.Writer, promptArg *string) (strin
 
 func (s *StreamLaunch) runCLI(stdin io.Reader, stdout, stderr io.Writer, promptArg *string) (int, error) {
 	l := s.cliLaunch
-	if promptArg == nil && stderr != nil && isTerminal(stdin) {
-		fmt.Fprintln(stderr, stdinHint)
-	}
-	argv := l.Argv
-	childIn := stdin
-	promptFeed := promptArg
-	if l.readsPrompt {
-		var prompt string
-		if promptArg != nil {
-			prompt = *promptArg
-		} else {
-			data, err := io.ReadAll(stdin)
-			if err != nil {
-				return 0, fmt.Errorf("cannot read the prompt from stdin: %w", err)
-			}
-			prompt = TrimPromptNewlines(string(data))
-		}
-		argv = RunArgv(l.Argv, nil, l.promptMode, prompt)
-		childIn = nil
-		promptFeed = nil
-	}
-
-	sw := acp.NewStreamWriter(stdout)
-	_ = sw.Emit(acp.StreamEvent{
-		Type:      acp.EventStart,
-		CLI:       s.decision.CLI,
-		Role:      s.decision.Role,
-		Model:     s.decision.Model,
-		Effort:    s.decision.Effort,
-		Transport: acp.TransportCLI,
-	})
-
-	cmd := &exec.Cmd{Path: l.Path, Args: argv, Env: l.Env, Stdin: childIn, Stderr: stderr}
-	stdoutPipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return 0, fmt.Errorf("cannot open stdout pipe: %w", err)
-	}
-
-	code, err := runStreamedCLI(cmd, stdoutPipe, promptFeed, sw)
+	argv, childIn, promptFeed, err := l.prepareChildPrompt(stdin, stderr, promptArg)
 	if err != nil {
 		return 0, err
 	}
+
+	sw := acp.NewStreamWriter(stdout)
+	chunkWriter := &utf8StreamWriter{
+		sw:    sw,
+		ready: make(chan struct{}),
+	}
+	onStart := func() {
+		_ = sw.Emit(acp.StreamEvent{
+			Type:      acp.EventStart,
+			CLI:       s.decision.CLI,
+			Role:      s.decision.Role,
+			Model:     s.decision.Model,
+			Effort:    s.decision.Effort,
+			Transport: acp.TransportCLI,
+		})
+		close(chunkWriter.ready)
+	}
+
+	cmd := &exec.Cmd{Path: l.Path, Args: argv, Env: l.Env, Stdin: childIn, Stdout: chunkWriter, Stderr: stderr}
+	code, err := runAgent(cmd, promptFeed, onStart)
+	if err != nil {
+		return 0, err
+	}
+	chunkWriter.Flush()
+
 	stopReason := acp.StopReasonEndTurn
 	if code != 0 {
 		stopReason = acp.StopReasonError
@@ -260,73 +255,36 @@ func (s *StreamLaunch) runCLI(stdin io.Reader, stdout, stderr io.Writer, promptA
 	return code, nil
 }
 
-func runStreamedCLI(cmd *exec.Cmd, stdoutPipe io.ReadCloser, prompt *string, sw *acp.StreamWriter) (int, error) {
-	var reader, writer *os.File
-	if prompt != nil {
-		var err error
-		reader, writer, err = os.Pipe()
-		if err != nil {
-			return 0, fmt.Errorf("cannot open a pipe for the prompt: %w", err)
-		}
-		defer reader.Close()
-		defer writer.Close()
-		cmd.Stdin = reader
-	}
-
-	signals := make(chan os.Signal, 8)
-	signal.Notify(signals, forwarded...)
-	defer signal.Stop(signals)
-	if err := cmd.Start(); err != nil {
-		return 0, fmt.Errorf("cannot start %q: %w", cmd.Args[0], err)
-	}
-	done := make(chan struct{})
-	go forward(signals, cmd.Process, done)
-
-	if writer != nil {
-		reader.Close()
-		fed := make(chan struct{})
-		go func(text string) {
-			defer close(fed)
-			defer writer.Close()
-			_, _ = writer.WriteString(text)
-		}(*prompt)
-		defer func() {
-			writer.Close()
-			<-fed
-		}()
-	}
-
-	streamDone := make(chan struct{})
-	go func() {
-		defer close(streamDone)
-		streamUTF8Chunks(stdoutPipe, sw)
-	}()
-	<-streamDone
-
-	waitErr := cmd.Wait()
-	close(done)
-	return exitCode(cmd, waitErr)
+// utf8StreamWriter adapts acp.StreamWriter as an io.Writer that holds back
+// incomplete trailing UTF-8 sequences until subsequent writes or Flush.
+type utf8StreamWriter struct {
+	mu      sync.Mutex
+	sw      *acp.StreamWriter
+	ready   chan struct{}
+	pending []byte
 }
 
-func streamUTF8Chunks(r io.Reader, sw *acp.StreamWriter) {
-	buf := make([]byte, streamChunkSize)
-	var pending []byte
-	for {
-		n, err := r.Read(buf)
-		if n > 0 {
-			pending = append(pending, buf[:n]...)
-			ready, rem := splitCompleteUTF8(pending)
-			if len(ready) > 0 {
-				_ = sw.Emit(acp.StreamEvent{Type: acp.EventText, Text: string(ready)})
-			}
-			pending = append(pending[:0], rem...)
+func (w *utf8StreamWriter) Write(p []byte) (int, error) {
+	<-w.ready
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.pending = append(w.pending, p...)
+	ready, rem := splitCompleteUTF8(w.pending)
+	if len(ready) > 0 {
+		if err := w.sw.Emit(acp.StreamEvent{Type: acp.EventText, Text: string(ready)}); err != nil {
+			return 0, err
 		}
-		if err != nil {
-			if len(pending) > 0 {
-				_ = sw.Emit(acp.StreamEvent{Type: acp.EventText, Text: string(pending)})
-			}
-			return
-		}
+	}
+	w.pending = append(w.pending[:0], rem...)
+	return len(p), nil
+}
+
+func (w *utf8StreamWriter) Flush() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.pending) > 0 {
+		_ = w.sw.Emit(acp.StreamEvent{Type: acp.EventText, Text: string(w.pending)})
+		w.pending = nil
 	}
 }
 

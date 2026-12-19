@@ -53,7 +53,15 @@ func discoverACP(env environment) ([]Row, string, error) {
 		cwd = os.TempDir()
 	}
 
-	client, err := acp.Start(ctx, binPath, env.acp.Argv, resolvedEnv, cwd)
+	discovered, defaultID, err := probeACPModels(ctx, binPath, env.acp.Argv, resolvedEnv, cwd, timeout)
+	if err != nil {
+		return nil, "", err
+	}
+	return toModelRows(discovered), defaultID, nil
+}
+
+func probeACPModels(ctx context.Context, binPath string, argv, resolvedEnv []string, cwd string, timeout time.Duration) ([]acp.DiscoveredModel, string, error) {
+	client, err := acp.Start(ctx, binPath, argv, resolvedEnv, cwd)
 	if err != nil {
 		return nil, "", wrapACPTimeout(ctx, timeout, err)
 	}
@@ -71,6 +79,10 @@ func discoverACP(env environment) ([]Row, string, error) {
 	if len(discovered) == 0 {
 		return nil, "", errors.New("acp discovery returned no models")
 	}
+	return discovered, defaultID, nil
+}
+
+func toModelRows(discovered []acp.DiscoveredModel) []Row {
 	rows := make([]Row, 0, len(discovered))
 	for _, m := range discovered {
 		row := Row{
@@ -85,7 +97,7 @@ func discoverACP(env environment) ([]Row, string, error) {
 		}
 		rows = append(rows, row)
 	}
-	return rows, defaultID, nil
+	return rows
 }
 
 func wrapACPTimeout(ctx context.Context, timeout time.Duration, err error) error {
