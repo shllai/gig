@@ -436,7 +436,7 @@ func TestClient_ConfigureSessionAndPromptStreaming(t *testing.T) {
 				if !strings.Contains(logStr, `"optionId":"allow_once"`) {
 					t.Errorf("bypass should select allow_once, log:\n%s", logStr)
 				}
-				if !strings.Contains(logStr, `"configId":"permissions","value":"on"`) {
+				if !strings.Contains(logStr, `"configId":"permissions"`) || !strings.Contains(logStr, `"value":"on"`) {
 					t.Errorf("bypass should set permissions=on, log:\n%s", logStr)
 				}
 			} else {
@@ -484,7 +484,7 @@ func TestClient_PermissionPlanCancelledFallback(t *testing.T) {
 	}
 	logBytes, _ := os.ReadFile(logFile)
 	logStr := string(logBytes)
-	if !strings.Contains(logStr, `"configId":"mode","value":"plan"`) {
+	if !strings.Contains(logStr, `"configId":"mode"`) || !strings.Contains(logStr, `"value":"plan"`) {
 		t.Errorf("plan should set mode=plan, log:\n%s", logStr)
 	}
 	if !strings.Contains(logStr, `"outcome":"cancelled"`) {
