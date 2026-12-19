@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Shipped and registered roles, shorthand-alias and near-miss refusal plus worker fallback for explicit role lookups, preset selection and flattening, session and worker defaults, lookup overrides and effort warnings, resume and fork from a chat reference, command construction, and the fixed config root at $HOME/.config/gig."
+description: "Shipped and registered roles, shorthand-alias and near-miss refusal plus worker fallback for explicit role lookups, preset selection and flattening, session and worker defaults, lookup overrides, approval modes and effort warnings, resume and fork from a chat reference, command construction, and the fixed config root at $HOME/.config/gig."
 ---
 # Roles and Resolver
 
@@ -124,8 +124,16 @@ An effort supplied by a preset or the definition's role entry produces no effort
 - **WHEN** `gig who review --effort ultra --json` runs
 - **THEN** exit 0, `result.effort` is `ultra`, both command lists contain `--effort ultra`, and stderr and `warnings` carry `CLI "claude" does not list effort "ultra" (lists: low, medium, high, xhigh, max); passing it through`
 
+### Requirement: Approval mode resolution
+`resolve.Flags.Approval` (`--approval <bypass|ask|plan>`) is a one-launch override that is never saved in presets (Constitution VI).
+
+- If `flags.Approval != ""` and is outside `clis.ApprovalModes` (`bypass`, `ask`, `plan`), `Resolve` (and `lookupRequest.resolve` before loading config) SHALL return a usage error (exit 2) naming the allowed modes.
+- When `flags.Approval != ""`, if `def.Approval == nil`, `Resolve` SHALL return an operational error (exit 1): `CLI "<name>" does not declare approval modes`; if the mode is absent from `def.Approval.Modes`, it SHALL return an operational error (exit 1) naming the CLI and its supported `def.Can.Approval` modes. Otherwise `Decision.Approval = flags.Approval`, `Origin.Approval = LayerFlag`, and `Vars.Approval` holds that mode's arguments.
+- When `flags.Approval == ""`, if `def.Approval != nil`, `Decision.Approval = def.DefaultApproval()`, `Origin.Approval = LayerCLI`, and `Vars.Approval` holds the default mode's arguments; if `def.Approval == nil`, `Decision.Approval = ""`, `Origin.Approval = ""`, and `Vars.Approval = nil`.
+- `sources` records `FieldApproval` (`"approval"`) in `LayerFlag` when `flags.Approval != ""` and in `LayerCLI` with `def.DefaultApproval()` when `def.Approval != nil`.
+
 ### Requirement: Commands
-`start` and, when the definition has `run`, `run` are substituted with `{model}`, `{effort}`, `{dir}` (basename of the working directory) and `{role}` (the role as given, registered or not), applying the empty-placeholder drop rule from [agent-cli-definitions](/resolution/agent-cli-definitions.md). The decision also carries `prompt`, `env`, `can`, `skill_prefix`, `start_prompt` and, when a chat was named, `chat` from the definition. `gig who` shows the decision; `gig start` and `gig run` launch it ([commands](/cli/commands.md)).
+`start` and, when the definition has `run`, `run` are substituted with `{model}`, `{effort}`, `{dir}` (basename of the working directory), `{role}` (the role as given, registered or not) and `{approval}`, applying the empty-placeholder drop and `{approval}` splice rules from [agent-cli-definitions](/resolution/agent-cli-definitions.md). The decision also carries `prompt`, `env`, `can`, `skill_prefix`, `start_prompt` and, when a chat was named, `chat` from the definition. `gig who` shows the decision; `gig start` and `gig run` launch it ([commands](/cli/commands.md)).
 
 ### Requirement: Resume and fork
 `gig who` and `gig start` SHALL accept `--resume <cli>:<id>` and `--fork <cli>:<id>`. The two are mutually exclusive, and `gig who --all` refuses either.

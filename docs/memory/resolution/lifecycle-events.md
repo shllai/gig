@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Agent CLI lifecycle events: the moment vocabulary, the events: definition key, the six built-in installers and their native shapes and marks, the installed command and observer contract, placeholders, safe writes, the events.d record, path and ownership rules, and gig events ls/install/rm/status plus doctor rows."
+description: "Agent CLI lifecycle events: the ten-moment vocabulary, the events: definition key (including disable_env and config_flag), the six built-in installers and their native shapes and marks, the installed command and observer contract, placeholders, safe writes, Codex config.toml auto-enable and revert, the events.d record, path and ownership rules, and gig events ls/install/rm/status plus doctor rows."
 ---
 # Lifecycle Events
 
@@ -15,7 +15,7 @@ The installers, command builder, record and status comparison live in `src/inter
 ## Requirements
 
 ### Requirement: Moment vocabulary
-The moment vocabulary SHALL be the closed, ordered list `session_start`, `turn_start`, `tool_start`, `tool_end`, `waiting`, `idle`, `session_end`. A moment knows nothing beyond resolution: a definition says where its CLI reports that moment, and the caller decides what the moment means to it.
+The moment vocabulary SHALL be the closed, ordered list `session_start`, `turn_start`, `tool_start`, `tool_end`, `waiting`, `idle`, `session_end`, `compact`, `subagent_start`, `subagent_end`. A moment knows nothing beyond resolution: a definition says where its CLI reports that moment, and the caller decides what the moment means to it.
 
 | Moment | Meaning |
 |---|---|
@@ -26,19 +26,30 @@ The moment vocabulary SHALL be the closed, ordered list `session_start`, `turn_s
 | `waiting` | the agent needs a person (permission prompt, question) |
 | `idle` | the turn ended; the agent is at rest |
 | `session_end` | the chat ended |
+| `compact` | context compaction started or completed |
+| `subagent_start` | a subagent started |
+| `subagent_end` | a subagent stopped |
 
 `tool_end` exists because a pane must leave `waiting` when a person approves a tool, and the agent is then working again. A definition maps `tool_end` wherever its CLI reports a post-tool event; the mapping describes the CLI, not a caller's policy. An unknown moment key is a validation error for that definition.
 
-### Requirement: The installed command and observer contract
-For each `(moment, {event, matcher})` gig SHALL build the tool's command from the caller's argv:
+### Requirement: The installed command, `disable_env` suppression, and observer contract
+For each `(moment, {event, matcher})` gig SHALL build the tool's command (`BuildCommandWithEnv`) from the caller's argv:
 
 ```
 /bin/sh -c '( <quoted argv> ) >/dev/null 2>&1; exit 0' gig-events:<tool>
 ```
 
-and, when the definition has a `reply`, `printf "%s\n" <quoted reply>` replaces `; exit 0`. Each argv element is POSIX single-quoted; the whole body is single-quoted again as one `sh -c` argument, so any argv survives. The argv runs in a subshell so no argument — not even the shell's `exit` builtin — can bypass the success tail. `/bin/sh` is absolute because hooks fire with the agent's environment, whose `PATH` may lack `/bin`.
+and, when `events.disable_env` is non-empty (`GIG_HOOKS_DISABLED` across all 7 shipped CLIs):
+
+```
+/bin/sh -c '[ -n "${<VAR>:-}" ] || ( <quoted argv> ) >/dev/null 2>&1; exit 0' gig-events:<tool>
+```
+
+and, when the definition has a `reply`, `printf "%s\n" <quoted reply>` replaces `; exit 0`. Each argv element is POSIX single-quoted; the whole body is single-quoted again as one `sh -c` argument, so any argv survives. The argv runs in a subshell so no argument — not even the shell's `exit` builtin — can bypass the success tail. `/bin/sh` is absolute because hooks fire with the agent's environment, whose `PATH` may lack `/bin`. When `<VAR>` is non-empty at runtime, the hook command is skipped while still exiting 0 (and printing `reply` if configured).
 
 The `$0` argument `gig-events:<tool>` is the mark. Ownership is decided by the whole command matching `/bin/sh -c '…' gig-events:<tool>` exactly; a handler whose command merely contains the mark elsewhere is not gig's.
+
+For JS-file installers (`opencode-plugin`, `pi-extension`), when `events.disable_env` is non-empty, the generated file emits `const DISABLE_ENV = "<VAR>";` and checks `if (DISABLE_ENV && process.env[DISABLE_ENV]) return;` at the top of `report(moment, id)`.
 
 The installed entry keeps the **observer contract**: the CLI's hook payload reaches the command on stdin unchanged; the command's stdout and stderr are discarded; the entry always exits 0, except that a definition's `reply`, when it sets one, is the only thing printed. No shipped definition sets a `reply`. An installed entry can therefore never inject context, answer a permission or block a tool.
 
@@ -51,7 +62,14 @@ The installed entry keeps the **observer contract**: the CLI's hook payload reac
 The argv placeholders `{cli}`, `{moment}`, `{chat_field}`, `{mid_turn_sources}` (comma-joined) and `{idle_field}` SHALL be substituted textually inside each argv element, per CLI and moment, at install time. A placeholder with no value becomes the empty string; an element that was exactly the placeholder becomes `""`, not dropped. Any other `{…}` token, a non-empty first-element rule, or a control character (< 0x20, `0x7f`) in any element is refused (exit 2) before anything is read or written — control characters break the TOML basic string and the JS literal.
 
 ### Requirement: The `events.d` record
-`gig events install` SHALL record the caller's argv in `~/.config/gig/events.d/<tool>.yaml` as `{argv: [...]}` (atomic write, as `hooks.d`), so `status` can tell current from stale. The record is written only when at least one target ended `written` or `unchanged`; refusals and skips never count. `gig events rm` without `--cli` deletes it; with `--cli` it stays. Reading is fail-open: a missing directory is empty, and an unreadable or malformed record is skipped with a warning.
+`gig events install` SHALL record the caller's registration in `~/.config/gig/events.d/<tool>.yaml` via `WriteFullRecord` (`{argv: [...], codex_config_enabled?, codex_config_prev?}`, atomic write, as `hooks.d`), so `status` can tell current from stale and `rm` tracks `config_flag` ownership. The record is written only when at least one target ended `written` or `unchanged`; refusals and skips never count. `gig events rm` without `--cli` deletes it; with `--cli` it stays (clearing `codex_config_enabled`/`codex_config_prev` if reverted or handed off). Reading (`ReadFullRecords` / `ReadRecords`) is fail-open: a missing directory is empty, and an unreadable or malformed record is skipped with a warning.
+
+### Requirement: Declarative TOML `config_flag` auto-enable and revert
+When a CLI declares `events.config_flag: {path, section, key}` (such as Codex's `${CODEX_HOME:-~/.codex}/config.toml`, `features`, `codex_hooks`), `gig events install` and `gig events rm` manage that boolean flag atomically via `src/internal/events/config_flag.go` using `withConfig`, `tomlContexts`, `parseTOMLTableHeaderParts`, and `parseTOMLKeyParts`:
+
+- **Path safety**: `ConfigFlagPath` shares `expandEventPath` with `EventPath` and refuses any `..` component in the expanded path or symlink targets before reading or writing. Malformed TOML refuses the target without modifying the file; surrounding file contents are never printed (Constitution VII).
+- **Install**: after hooks install succeeds, `ensureConfigFlag` ensures `<section>.<key> = true` (creating missing file, appending `[<section>]\n<key> = true\n` preserving LF/CRLF without doubling `\r`, inserting `<key> = true` into existing `[<section>]`, or flipping `<key> = false` to `true` in place preserving indentation and inline comments; ignoring `[[<section>]]` array-of-tables headers). If the file already holds `true`, it is left untouched (`flipped = false`). `events.d/<tool>.yaml` sets `codex_config_enabled: true` (and `codex_config_prev: "false"` when flipped from explicit `false`) only when gig flipped it or the tool's prior record already had `codex_config_enabled: true`. Under `--dry-run`, if hooks were `unchanged` but `config.toml` would change, the action reports `would-write`.
+- **Remove**: after removing `<tool>`'s hooks, `inst.Present(def)` checks whether other marked tools still have hooks in that CLI's hooks file. If none remain and `<tool>`'s record has `codex_config_enabled: true`, `revertConfigFlag` restores `<key> = false` if `codex_config_prev == "false"` or deletes `<key> = true` (also removing `[<section>]` and its internal blank lines when no keys or comments remain between `[<section>]` and the next table header or EOF). Pre-existing user `true` (`codex_config_enabled` false) is never touched. If other marked tools remain, `config.toml` stays `true` and `<tool>`'s `codex_config_enabled` ownership (and `codex_config_prev`) transfers to one remaining tool's `events.d/<other>.yaml` record.
 
 ### Requirement: Installers
 Six built-in installers SHALL be selected by `events.installer.reader`:
@@ -181,3 +199,15 @@ Reading is fail-open: every unreadable or malformed config yields an error row c
 **Why**: Such nesting is pathological — gig writes one pair per tool, and a content flag keeps the common case linear — and the cleanup only runs on files that already hold abnormal marker nesting.
 **Rejected**: A more elaborate range-merging pass, which would complicate the cleanup for a case that does not occur in practice.
 *Introduced by*: 261211-9j2t-kimi-toml-hooks-content-ownership
+
+### Declarative `events.config_flag` instead of hardcoded Codex branch
+**Decision**: Express Codex's `features.codex_hooks = true` toggle declaratively on `clis.Events` via `config_flag: { path, section, key }`, while storing `codex_config_enabled: true` (and optional `codex_config_prev: "false"`) in `events.d/<tool>.yaml`.
+**Why**: Keeps every per-CLI fact in YAML data with zero `if def.Name == "codex"` code paths (Constitution V), reuses `events.path` expansion and `..` safety checks via `expandEventPath`, and keeps the `codex_config_enabled: true` ownership record.
+**Rejected**: Hardcoding a `def.Name == "codex"` branch inside `src/internal/events/`, which violates Constitution V and makes user-defined or extended Codex definitions unable to inherit or override the path.
+*Introduced by*: 261219-tx6s-approval-modes-extended-events
+
+### Uniform `GIG_HOOKS_DISABLED` wrapper guard across shell and JS installers
+**Decision**: Set `events.disable_env: GIG_HOOKS_DISABLED` across all 7 shipped CLIs, surface it in `gig clis show` and `gig events ls --json`, and emit a runtime check in both shell-command wrappers (`[ -n "${VAR:-}" ] || (...)`) and JS-file installers (`if (DISABLE_ENV && process.env[DISABLE_ENV]) return;`).
+**Why**: None of the 7 CLIs exposes a portable native hook-disable env var; checking the configured env var inside gig's own generated wrappers lets callers deterministically suppress hooks during automated probes while preserving the observer contract (`exit 0`, optional `reply`) and `MarkedTool` ownership recognition.
+**Rejected**: Metadata-only `disable_env` without wrapper enforcement, which would leave callers with no working way to silence hooks during probes.
+*Introduced by*: 261219-tx6s-approval-modes-extended-events

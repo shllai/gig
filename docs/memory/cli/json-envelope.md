@@ -16,11 +16,12 @@ Gig's `--json` responses are indented schema-1 objects on stdout, built by `src/
 A success envelope SHALL contain `schema: 1`, `result` and `warnings`. The `warnings` array contains strings and is `[]` when empty. Warnings in that array also go to stderr as `warning: <text>`. Doctor reports warning checks in `result.checks` and sets `warnings` to `[]`. A single-role `gig who` response has a top-level `sources` array. `gig who --all`, `gig clis`, `gig clis show`, `gig auth status`, `gig chat`, `gig switch --prepare`, `gig skills dirs`, `gig events`, `gig doctor`, `gig models` and every `gig preset`, `gig hook`, `gig role` and `gig alias` subcommand omit top-level `sources`.
 
 ### Requirement: `gig who` single-role result
-`result` SHALL carry `role`, `registered`, `preset`, `cli`, `model`, `effort`, `command`, `env`, `can` and `skill_prefix`, plus `start_prompt` and `chat` when set.
+`result` SHALL carry `role`, `registered`, `preset`, `cli`, `model`, `effort`, `command`, `env`, `can` and `skill_prefix`, plus `approval`, `start_prompt` and `chat` when set.
 
+- `approval` is the resolved approval mode (`"bypass"`, `"ask"`, or `"plan"`) and is omitted when the definition declares no `approval` block.
 - `command` is `{start, run?, prompt}`. `start` and `run` are JSON arrays of strings after placeholder substitution. `run` is omitted when the definition has no headless form.
 - `env` is the definition's `env` map of `$NAME` references and boolean toggle literals (`"0"`, `"1"`, `"true"`, `"false"`), `{}` when none. `$NAME` references are never expanded.
-- `can` is `{run, effort?, resume, fork, export, import, native}`.
+- `can` is `{run, effort?, approval?, resume, fork, export, import, native}`.
 - `start_prompt` is the definition's `start_prompt` (`argument` or `flag:<name>`) and is omitted when the definition sets none.
 - `chat` is the `<cli>:<id>` reference given to `--resume`/`--fork`, and is omitted when neither is given. `command.run` is unchanged by resume or fork.
 - `model` and `effort` are empty strings when nothing set them.
@@ -37,19 +38,19 @@ When the resolver [warns about an unlisted override](/resolution/roles-and-resol
 ### Requirement: Sources
 `sources` SHALL list the layers in precedence order: `flag`, `hook`, `config`, `repo`, `preset`, `cli`. Each entry is `{layer, name?, path?, detail?, set}`. Shadowed values stay visible in lower layers. The resolver applies field precedence and the `--cli` override rule to produce `result`.
 
-- `flag`: no name; `set` holds the `preset`, `cli`, `model` and `effort` given as flags, `{}` when none were.
+- `flag`: no name; `set` holds the `preset`, `cli`, `model`, `effort` and `approval` given as flags, `{}` when none were.
 - `hook`: `name` is the hook whose answer won or, when none won, the first hook that named an undefined preset, and is omitted when neither happened. `detail` is that answer's `source` text, omitted when empty. `set` is `{preset: <name it gave>}` or `{}` when no hook answers. A non-empty `--preset` skips hooks and yields `{layer: hook, set: {}}`. See [context-hooks](/resolution/context-hooks.md).
 - `config`: no name; `set` is `{preset: <name>}` when `config.yaml` names a preset, else `{}`.
 - `repo`: `path` is the nearest `gig.yaml` and is omitted when none was found; `set` is `{preset: <name>}` when it names one, else `{}`.
 - `preset` names the selected preset. Its `set` holds the preset's CLI selection for the role when it supplies one, plus any model and effort from the preset's `roles.<role>` entry. The CLI can come from the session or worker fallback. The preset's model and effort stay visible if `--cli` changes the CLI.
-- `cli` names the resolved CLI. Its `set` holds the model and effort from the role's definition entry or its fallback entry. Both layers use the fallback rules in [roles-and-resolver](/resolution/roles-and-resolver.md).
+- `cli` names the resolved CLI. Its `set` holds the model and effort from the role's definition entry or its fallback entry, plus `approval` from `def.DefaultApproval()` when `approval` is configured. Both layers use the fallback rules in [roles-and-resolver](/resolution/roles-and-resolver.md).
 
 A layer appears even when its `set` is empty. `hook`, `config` and `repo` are shown even when a higher source shadows them, and a source whose name was skipped as undefined still shows the name it holds (the warning says why it did not win).
 
 #### Scenario: Flag shadows the stored sources
 - **GIVEN** `config.yaml` naming `claude` and `gig who review --preset claude-codex-kimi --json`
 - **WHEN** the envelope is printed
-- **THEN** `sources` is `[{flag, {preset: claude-codex-kimi}}, {hook, {}}, {config, {preset: claude}}, {repo, {}}, {preset claude-codex-kimi, {cli: codex}}, {cli codex, {model: gpt-5.6-sol, effort: xhigh}}]` and `result.preset` is `claude-codex-kimi`
+- **THEN** `sources` is `[{flag, {preset: claude-codex-kimi}}, {hook, {}}, {config, {preset: claude}}, {repo, {}}, {preset claude-codex-kimi, {cli: codex}}, {cli codex, {model: gpt-5.6-sol, effort: xhigh, approval: bypass}}]` and `result.preset` is `claude-codex-kimi`
 
 #### Scenario: A hook names the preset
 - **GIVEN** hook `hexokit` answering `{"preset":"claude-codex-kimi","source":"group g"}` and `gig who review --json`
@@ -62,12 +63,14 @@ A layer appears even when its `set` is empty. `hook`, `config` and `repo` are sh
 - **THEN** `flag.set` is `{cli: codex}`, the `preset` layer is `{preset claude, {cli: claude}}`, and `result` model and effort come from the `cli` layer
 
 ### Requirement: `gig clis` result
-`result` SHALL be an array in CLI name order with entries of the form `{name, source, path?, description, extends?, can, installed}`. `source` is `shipped` or `user`, `path` appears only for a user definition, `extends` appears when set and `can` is `{run, effort?, resume, fork, export, import, native}`. The boolean `installed` is always present and uses the same launch executable check as the human list. Skipped definition warnings appear in `warnings`. See [commands](/cli/commands.md#requirement-gig-clis).
+`result` SHALL be an array in CLI name order with entries of the form `{name, source, path?, description, extends?, can, installed}`. `source` is `shipped` or `user`, `path` appears only for a user definition, `extends` appears when set and `can` is `{run, effort?, approval?, resume, fork, export, import, native}`. The boolean `installed` is always present and uses the same launch executable check as the human list. Skipped definition warnings appear in `warnings`. See [commands](/cli/commands.md#requirement-gig-clis).
 
 With `--full`, `result` is an array in the same order whose entries are exactly the [definition object](/cli/json-envelope.md#requirement-gig-clis-show-result) that `gig clis show <name> --json` returns, including `installed`. `--full` requires `--json`.
 
 ### Requirement: `gig clis show` result
-`result` SHALL be the flattened definition: `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, auth?, start_prompt?, verified?, installed}`. Each optional key is omitted when the flattened definition has none and is otherwise present:
+`result` SHALL be the flattened definition: `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, auth?, start_prompt?, verified?, installed}`. Each optional key is omitted when the flattened definition has none and is otherwise present:
+
+- `approval` is `{default?, modes}`.
 
 - `meta` is `{display_name?, homepage?, icon?}`.
 - `home` is `{env?, default}`.
@@ -78,7 +81,7 @@ With `--full`, `result` is an array in the same order whose entries are exactly 
 - `skills` is `{dirs, project}`, with both arrays always present under the key when `skills` is set.
 - `screen` is `{composer?, walls?, paste_chips?, image_chips?, popups?}`, each array present when set and a wall `{kind, text}`.
 - `chat` is `{id, locate?, live?, export?, import?, resume?, fork?}` with the set sub-keys present; `locate` is `{"reader": "<name>"}` or `{"export": [...]}`; `export` and `import` are `{"reader": "<name>"}`.
-- `events` is `{installer: {"reader": "<name>"}, path, moments: {<moment>: [{"event", "matcher"?}]}, payload?: {chat_field?, mid_turn_sources?, idle_field?}, reply?, note?}`.
+- `events` is `{installer: {"reader": "<name>"}, path, disable_env?, config_flag?: {path, section, key}, moments: {<moment>: [{"event", "matcher"?}]}, payload?: {chat_field?, mid_turn_sources?, idle_field?}, reply?, note?}`.
 - `auth` is `{check?: {files?, env?, argv?}, login?}`.
 - `start_prompt` is the configured prompt mode.
 - `verified` is the version string.
@@ -177,7 +180,7 @@ Both arrays are always present. An explicitly empty CLI argument is an unknown-C
 ### Requirement: `gig events` results
 Every `gig events` subcommand with `--json` prints a schema-1 envelope with `result` and no `sources`; skipped definition and malformed-record warnings are in `warnings`.
 
-- `ls`: an array of rows `{cli, installed, installer, path, found, moments, tools, note, detail?}`. `installer` is `null` for a CLI without `events`; `moments` is in vocabulary order and `tools` is sorted, both `[]` when empty; `detail` appears for a `..` path, a read problem or a shared config path.
+- `ls`: an array of rows `{cli, installed, installer, path, disable_env?, found, moments, tools, note, detail?}`. `installer` is `null` for a CLI without `events`; `moments` is in vocabulary order and `tools` is sorted, both `[]` when empty; `detail` appears for a `..` path, a read problem or a shared config path.
 - `install`: `{by, argv, dry_run, record, record_error?, clis}`. Each `clis` entry is `{cli, path?, action, entries?, removed?, note?, reason?, error?}`; `action` is `written`, `unchanged`, `would-write`, `skipped` or `failed`. An `entries` element is `{moment, event, matcher?, command}`.
 - `rm`: `{by, dry_run, record, record_removed, record_error?, clis}`; each `clis` entry is `{cli, path?, action, removed?}`, `action` one of `removed`, `absent`, `would-remove`, `failed`.
 - `status`: an array of rows `{cli, tool, path?, present, current, runnable, detail}`. `runnable` is `true`, `false` or `null` (no `events.d` record); `detail` is always present. A row with a config-wide parse error carries tool `*` (or empty). `gig doctor`'s `events:<cli>` rows are computed from the same rows.
