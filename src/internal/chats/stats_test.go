@@ -584,3 +584,333 @@ func TestReadStatsTailCutAtALineBoundaryKeepsTheLine(t *testing.T) {
 		t.Errorf("tail = %q, %v; want the complete second line", got, err)
 	}
 }
+
+// --- Part 1: cumulative session stats & offline pricing ---
+
+func TestFamilyPrice(t *testing.T) {
+	cases := []struct {
+		model   string
+		ok      bool
+		wantIn  float64
+		wantOut float64
+	}{
+		{"claude-opus-4-6", true, 5.00, 25.00},
+		{"claude-opus-4-5", true, 5.00, 25.00},
+		{"anthropic/claude-opus-4-5-20251101", true, 5.00, 25.00},
+		{"claude-opus-5", true, 5.00, 25.00},
+		{"claude-fable-1", true, 5.00, 25.00},
+		{"claude-mythos-1", true, 5.00, 25.00},
+		{"claude-opus-4-1", true, 15.00, 75.00},
+		{"claude-sonnet-4-6", true, 3.00, 15.00},
+		{"claude-haiku-4-5", true, 1.00, 5.00},
+		{"gpt-6.2-sol", true, 2.50, 10.00},
+		{"gpt-5.6-mini", true, 0.50, 4.00},
+		{"gpt-5.6-luna", true, 0.25, 2.00},
+		{"gpt-5-nano", true, 0.25, 2.00},
+		{"google-vertex/gemini-4-argon", true, 1.25, 10.00},
+		{"gemini-4-carbon-high", true, 1.25, 10.00},
+		{"gemini-3-flash-preview", true, 0.15, 0.60},
+		{"acme/gpt-5.6-sol#high", true, 2.50, 10.00},
+		{"kimi-for-coding", true, 0.60, 2.50},
+		{"mystery-model", false, 0, 0},
+		{"", false, 0, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.model, func(t *testing.T) {
+			r, ok := familyPrice(tc.model)
+			if ok != tc.ok {
+				t.Fatalf("familyPrice(%q) ok = %v, want %v", tc.model, ok, tc.ok)
+			}
+			if ok && (r.Input != tc.wantIn || r.Output != tc.wantOut) {
+				t.Errorf("familyPrice(%q) = (%v, %v), want (%v, %v)", tc.model, r.Input, r.Output, tc.wantIn, tc.wantOut)
+			}
+		})
+	}
+}
+
+func TestParseStatsWithSession_AllCLIs(t *testing.T) {
+	t.Run("claude multi-turn with earlier compaction, sidechain, system duration, family cost", func(t *testing.T) {
+		data := jl(t,
+			obj{"type": "user", "timestamp": "2026-12-19T10:00:00Z"},
+			claudeAssistant("2026-12-19T10:01:00Z", "claude-sonnet-4-6", false, 1000, 2000, 500, 100),
+			// Sidechain must be ignored.
+			claudeAssistant("2026-12-19T10:01:30Z", "claude-haiku-4-5", true, 9999, 0, 0, 999),
+			// Earlier compaction invalidates latest-turn until the next turn, but pre-compaction turn stays in session totals.
+			obj{"type": "system", "subtype": "compact_boundary", "timestamp": "2026-12-19T10:02:00Z", "durationMs": 500},
+			claudeAssistant("2026-12-19T10:03:00Z", "claude-sonnet-4-6", false, 400, 1000, 0, 200),
+		)
+		m, sess, err := parseStatsWithSession("claude", data)
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if m.Used != 1600 {
+			t.Errorf("latest Used = %d, want 1600", m.Used)
+		}
+		if sess == nil {
+			t.Fatal("sess = nil")
+		}
+		if sess.Turns != 2 || sess.InputTokens != 1400 || sess.OutputTokens != 300 || sess.CacheReadTokens != 3000 || sess.CacheWriteTokens != 500 {
+			t.Errorf("sess tokens = %+v", sess)
+		}
+		if sess.DurationMs == nil || *sess.DurationMs != 180000 {
+			t.Errorf("duration_ms = %v, want 180000", sess.DurationMs)
+		}
+		if sess.CostSource == nil || *sess.CostSource != "family_table" {
+			t.Errorf("cost_source = %v, want family_table", sess.CostSource)
+		}
+		// (1400*3 + 300*15 + 3000*0.3 + 500*3.75) / 1e6 = (4200 + 4500 + 900 + 1875)/1e6 = 0.011475 -> 0.0115
+		if sess.EstimatedCostUSD == nil || *sess.EstimatedCostUSD != 0.0115 {
+			t.Errorf("estimated_cost_usd = %v, want 0.0115", sess.EstimatedCostUSD)
+		}
+	})
+
+	t.Run("claude transcript cost via costUSD and result fallback", func(t *testing.T) {
+		a1 := claudeAssistant("2026-12-19T10:00:00Z", "mystery-model", false, 100, 0, 0, 50)
+		a1["costUSD"] = 0.12345
+		a2 := claudeAssistant("2026-12-19T10:01:00Z", "mystery-model", false, 200, 0, 0, 50)
+		a2["costUSD"] = 0.23456
+		_, sess, err := parseStatsWithSession("claude", jl(t, a1, a2))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sess.CostSource == nil || *sess.CostSource != "transcript" || sess.EstimatedCostUSD == nil || *sess.EstimatedCostUSD != 0.358 {
+			t.Errorf("transcript cost = (%v, %v), want (transcript, 0.358)", sess.CostSource, sess.EstimatedCostUSD)
+		}
+
+		// result total_cost_usd fallback when assistant lines have no costUSD
+		_, sessRes, err := parseStatsWithSession("claude", jl(t,
+			claudeAssistant("2026-12-19T10:00:00Z", "mystery-model", false, 100, 0, 0, 50),
+			obj{"type": "result", "timestamp": "2026-12-19T10:00:05Z", "total_cost_usd": 0.42},
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sessRes.CostSource == nil || *sessRes.CostSource != "transcript" || sessRes.EstimatedCostUSD == nil || *sessRes.EstimatedCostUSD != 0.42 {
+			t.Errorf("result cost = (%v, %v), want (transcript, 0.42)", sessRes.CostSource, sessRes.EstimatedCostUSD)
+		}
+	})
+
+	t.Run("codex multi-turn skips replay and sums input/cache/output", func(t *testing.T) {
+		tc1 := obj{"timestamp": "2026-12-19T11:00:00Z", "type": "event_msg", "payload": obj{
+			"type": "token_count", "info": obj{
+				"last_token_usage":  obj{"input_tokens": 800, "cached_input_tokens": 200, "cache_write_input_tokens": 50, "output_tokens": 40, "reasoning_output_tokens": 10, "total_tokens": 1100},
+				"total_token_usage": obj{"total_tokens": 1100}, "model_context_window": 258400,
+			},
+		}}
+		tc2 := obj{"timestamp": "2026-12-19T11:01:00Z", "type": "event_msg", "payload": obj{
+			"type": "token_count", "info": obj{
+				"last_token_usage":  obj{"total_tokens": 500, "output_tokens": 80, "reasoning_output_tokens": 20},
+				"total_token_usage": obj{"total_tokens": 1600}, "model_context_window": 258400,
+			},
+		}}
+		// Replay with same total_token_usage must not be double-counted.
+		replay := obj{"timestamp": "2026-12-19T11:02:00Z", "type": "event_msg", "payload": obj{
+			"type": "token_count", "info": obj{
+				"last_token_usage":  obj{"total_tokens": 500, "output_tokens": 80, "reasoning_output_tokens": 20},
+				"total_token_usage": obj{"total_tokens": 1600}, "model_context_window": 258400,
+			},
+		}}
+		_, sess, err := parseStatsWithSession("codex", jl(t, codexTurn("gpt-6.2-sol"), tc1, tc2, replay))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sess.Turns != 2 || sess.InputTokens != 1200 || sess.OutputTokens != 150 || sess.CacheReadTokens != 200 || sess.CacheWriteTokens != 50 {
+			t.Errorf("codex sess = %+v", sess)
+		}
+		if sess.CostSource == nil || *sess.CostSource != "family_table" || sess.EstimatedCostUSD == nil {
+			t.Errorf("codex cost = (%v, %v)", sess.CostSource, sess.EstimatedCostUSD)
+		}
+	})
+
+	t.Run("pi multi-turn uses native cost and duration fallback", func(t *testing.T) {
+		p1 := piAssistant("2026-12-19T12:00:00Z", "google-vertex", "gemini-4-argon",
+			obj{"input": 1000, "output": 100, "cacheRead": 500, "cacheWrite": 50, "totalTokens": 1650, "cost": obj{"total": 0.015}})
+		p1["message"].(obj)["durationMs"] = 2000
+		p2 := piAssistant("2026-12-19T12:00:00Z", "google-vertex", "gemini-4-argon",
+			obj{"input": 2000, "output": 200, "cacheRead": 0, "cacheWrite": 0, "totalTokens": 2200, "cost": obj{"totalFromProvider": 0.025}})
+		p2["message"].(obj)["durationMs"] = 3500
+		_, sess, err := parseStatsWithSession("pi", jl(t, p1, p2))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sess.Turns != 2 || sess.InputTokens != 3000 || sess.OutputTokens != 300 || sess.CacheReadTokens != 500 || sess.CacheWriteTokens != 50 {
+			t.Errorf("pi sess = %+v", sess)
+		}
+		if sess.DurationMs == nil || *sess.DurationMs != 5500 {
+			t.Errorf("pi duration_ms = %v, want 5500 fallback", sess.DurationMs)
+		}
+		if sess.CostSource == nil || *sess.CostSource != "transcript" || sess.EstimatedCostUSD == nil || *sess.EstimatedCostUSD != 0.04 {
+			t.Errorf("pi cost = (%v, %v), want (transcript, 0.04)", sess.CostSource, sess.EstimatedCostUSD)
+		}
+	})
+
+	t.Run("agy and gemini multi-turn", func(t *testing.T) {
+		_, agySess, err := parseStatsWithSession("agy", jl(t,
+			obj{"type": "PLANNER_RESPONSE", "created_at": "2026-12-19T10:00:00Z", "model": "gemini-4-carbon-high",
+				"input_tokens": 1000, "cache_read_tokens": 200, "cache_write_tokens": 10, "output_tokens": 50},
+			obj{"type": "PLANNER_RESPONSE", "created_at": "2026-12-19T10:00:30Z", "model": "gemini-4-carbon-high",
+				"input_tokens": 2000, "cache_read_tokens": 300, "output_tokens": 70},
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if agySess.Turns != 2 || agySess.InputTokens != 3000 || agySess.OutputTokens != 120 || agySess.CacheReadTokens != 500 || agySess.CacheWriteTokens != 10 {
+			t.Errorf("agy sess = %+v", agySess)
+		}
+		if agySess.DurationMs == nil || *agySess.DurationMs != 30000 {
+			t.Errorf("agy duration = %v", agySess.DurationMs)
+		}
+		if agySess.CostSource == nil || *agySess.CostSource != "family_table" {
+			t.Errorf("agy cost_source = %v", agySess.CostSource)
+		}
+
+		_, gemSess, err := parseStatsWithSession("gemini", jl(t,
+			obj{"type": "gemini", "timestamp": "2026-12-19T10:00:00Z", "model": "gemini-3-pro", "tokens": obj{"input": 500, "output": 20, "thoughts": 10, "cached": 100, "total": 630}},
+			obj{"type": "gemini", "timestamp": "2026-12-19T10:00:10Z", "model": "gemini-3-pro", "tokens": obj{"input": 600, "output": 30, "thoughts": 10, "cached": 50, "total": 690}},
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if gemSess.Turns != 2 || gemSess.InputTokens != 1100 || gemSess.OutputTokens != 70 || gemSess.CacheReadTokens != 150 || gemSess.CacheWriteTokens != 0 {
+			t.Errorf("gemini sess = %+v", gemSess)
+		}
+	})
+
+	t.Run("copilot multi-turn", func(t *testing.T) {
+		_, sess, err := parseStatsWithSession("copilot", jl(t,
+			copilotUsage("2026-12-19T10:00:00Z", obj{"model": "gpt-5.1", "inputTokens": 1000, "outputTokens": 100, "reasoningTokens": 20, "cacheReadTokens": 50, "cacheWriteTokens": 10, "duration": 2000}),
+			copilotUsage("2026-12-19T10:00:10Z", obj{"model": "gpt-5.1", "inputTokens": 1500, "outputTokens": 150, "reasoningTokens": 30, "duration": 3000}),
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sess.Turns != 2 || sess.InputTokens != 2500 || sess.OutputTokens != 300 || sess.CacheReadTokens != 50 || sess.CacheWriteTokens != 10 {
+			t.Errorf("copilot sess = %+v", sess)
+		}
+		if sess.DurationMs == nil || *sess.DurationMs != 10000 {
+			t.Errorf("copilot duration = %v", sess.DurationMs)
+		}
+		if sess.CostSource == nil || *sess.CostSource != "family_table" {
+			t.Errorf("copilot cost_source = %v", sess.CostSource)
+		}
+	})
+
+	t.Run("opencode multi-turn", func(t *testing.T) {
+		doc := opencodeDoc(t, obj{"model": obj{"id": "claude-sonnet-4-6"}},
+			obj{"type": "assistant", "cost": 0.01, "tokens": obj{"input": 1000, "output": 50, "reasoning": 10, "cache": obj{"read": 100, "write": 20}},
+				"time": obj{"created": int64(1000000), "completed": int64(1004000)}},
+			obj{"type": "assistant", "cost": 0.02, "tokens": obj{"input": 2000, "output": 80, "reasoning": 20, "cache": obj{"read": 200, "write": 0}},
+				"time": obj{"created": int64(1010000), "completed": int64(1015000)}},
+		)
+		_, sess, err := parseStatsWithSession("export", doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sess.Turns != 2 || sess.InputTokens != 3000 || sess.OutputTokens != 160 || sess.CacheReadTokens != 300 || sess.CacheWriteTokens != 20 {
+			t.Errorf("opencode sess = %+v", sess)
+		}
+		if sess.DurationMs == nil || *sess.DurationMs != 15000 {
+			t.Errorf("opencode duration = %v, want 15000", sess.DurationMs)
+		}
+		if sess.CostSource == nil || *sess.CostSource != "transcript" || sess.EstimatedCostUSD == nil || *sess.EstimatedCostUSD != 0.03 {
+			t.Errorf("opencode cost = (%v, %v)", sess.CostSource, sess.EstimatedCostUSD)
+		}
+	})
+
+	t.Run("kimi multi-turn skips non-turn scope", func(t *testing.T) {
+		_, sess, err := parseStatsWithSession("kimi", jl(t,
+			kimiUsage(1000000, "kimi-for-coding", 1000, 100, 50, 80, "turn"),
+			kimiUsage(1005000, "kimi-for-coding", 9999, 0, 0, 999, "session"),
+			kimiUsage(1012000, "kimi-for-coding", 2000, 200, 0, 120, ""),
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sess.Turns != 2 || sess.InputTokens != 3000 || sess.OutputTokens != 200 || sess.CacheReadTokens != 300 || sess.CacheWriteTokens != 50 {
+			t.Errorf("kimi sess = %+v", sess)
+		}
+		if sess.DurationMs == nil || *sess.DurationMs != 12000 {
+			t.Errorf("kimi duration = %v", sess.DurationMs)
+		}
+		if sess.CostSource == nil || *sess.CostSource != "family_table" {
+			t.Errorf("kimi cost_source = %v", sess.CostSource)
+		}
+	})
+
+	t.Run("unknown model on any turn nulls estimated cost", func(t *testing.T) {
+		_, sess, err := parseStatsWithSession("claude", jl(t,
+			claudeAssistant("2026-12-19T10:00:00Z", "claude-sonnet-4-6", false, 1000, 0, 0, 100),
+			claudeAssistant("2026-12-19T10:01:00Z", "unknown-custom-model", false, 1000, 0, 0, 100),
+		))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sess.EstimatedCostUSD != nil || sess.CostSource != nil {
+			t.Errorf("cost = (%v, %v), want (nil, nil)", sess.EstimatedCostUSD, sess.CostSource)
+		}
+	})
+}
+
+func TestReadStats_StreamsUpToScanLimitAndOmitsSessionAboveLimit(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	s, err := clis.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	claudeDef, err := s.Lookup("claude")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := "6f1c2a9e-0000-4000-8000-000000000099"
+	chatPath := filepath.Join(home, ".claude", "projects", "-w", id+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(chatPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// File > 2 MiB and <= 128 MiB: turn 1 sits BEFORE the 2 MiB tail, turn 2 at the end.
+	var b strings.Builder
+	b.Write(jl(t, claudeAssistant("2026-12-19T10:00:00Z", "claude-sonnet-4-6", false, 1000, 0, 0, 100)))
+	pad := jl(t, obj{"type": "user", "pad": strings.Repeat("p", 4096)})
+	for b.Len() < 3<<20 {
+		b.Write(pad)
+	}
+	b.Write(jl(t, claudeAssistant("2026-12-19T10:05:00Z", "claude-sonnet-4-6", false, 2000, 0, 0, 200)))
+	if err := os.WriteFile(chatPath, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadStats(claudeDef, id, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.UsedTokens != 2200 || got.Session == nil || got.Session.Turns != 2 || got.Session.InputTokens != 3000 {
+		t.Errorf("streaming >2MiB got = %+v, session = %+v", got, got.Session)
+	}
+
+	// Sparse file > statsScanLimit (128 MiB): falls back to 2 MiB tail and omits Session.
+	f, err := os.OpenFile(chatPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	boundary := int64(statsScanLimit) + 4096
+	if err := f.Truncate(boundary); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	tailLine := append([]byte("\n"), jl(t, claudeAssistant("2026-12-19T10:10:00Z", "claude-sonnet-4-6", false, 70, 0, 0, 30))...)
+	if _, err := f.WriteAt(tailLine, boundary); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+
+	oversized, err := ReadStats(claudeDef, id, nil)
+	if err != nil {
+		t.Fatalf("oversized ReadStats: %v", err)
+	}
+	if oversized.UsedTokens != 100 || oversized.Session != nil {
+		t.Errorf("oversized got = %+v, want UsedTokens=100 and Session=nil", oversized)
+	}
+}
+
