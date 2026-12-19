@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Schema-1 JSON success and error envelopes for role decisions, rosters, CLI definitions and install/upgrade, auth status, chat path, listing, stats, export and import, switch --prepare, skill directories, lifecycle events, doctor checks, models, presets (including ls session resolution), hooks, roles and shorthand aliases. Covers chat references, export bundles, cached model sources, built-in preset marks, preset documents and field-specific write refusals."
+description: "Schema-1 JSON success and error envelopes for role decisions, rosters, CLI definitions and install/upgrade, auth status, chat path/stats/export/import, switch --prepare, skill directories, lifecycle events, MCP server configs, doctor checks, models, presets, hooks, roles and aliases. Covers export bundles, cached models, built-in marks and write refusals."
 ---
 # JSON Envelope
 
@@ -13,7 +13,7 @@ Gig's `--json` responses are indented schema-1 objects on stdout, built by `src/
 ## Requirements
 
 ### Requirement: Success envelope
-A success envelope SHALL contain `schema: 1`, `result` and `warnings`. The `warnings` array contains strings and is `[]` when empty. Warnings in that array also go to stderr as `warning: <text>`. Doctor reports warning checks in `result.checks` and sets `warnings` to `[]`. A single-role `gig who` response has a top-level `sources` array. `gig who --all`, `gig clis`, `gig clis show`, `gig clis install`, `gig clis upgrade`, `gig auth status`, `gig chat`, `gig switch --prepare`, `gig skills dirs`, `gig events`, `gig doctor`, `gig models` and every `gig preset`, `gig hook`, `gig role` and `gig alias` subcommand omit top-level `sources`.
+A success envelope SHALL contain `schema: 1`, `result` and `warnings`. The `warnings` array contains strings and is `[]` when empty. Warnings in that array also go to stderr as `warning: <text>`. Doctor reports warning checks in `result.checks` and sets `warnings` to `[]`. A single-role `gig who` response has a top-level `sources` array. `gig who --all`, `gig clis`, `gig clis show`, `gig clis install`, `gig clis upgrade`, `gig auth status`, `gig chat`, `gig switch --prepare`, `gig skills dirs`, `gig events`, `gig mcp`, `gig doctor`, `gig models` and every `gig preset`, `gig hook`, `gig role` and `gig alias` subcommand omit top-level `sources`.
 
 ### Requirement: `gig who` single-role result
 `result` SHALL carry `role`, `registered`, `preset`, `cli`, `model`, `effort`, `command`, `env`, `can` and `skill_prefix`, plus `approval`, `start_prompt` and `chat` when set.
@@ -68,7 +68,7 @@ A layer appears even when its `set` is empty. `hook`, `config` and `repo` are sh
 With `--full`, `result` is an array in the same order whose entries are exactly the [definition object](/cli/json-envelope.md#requirement-gig-clis-show-result) that `gig clis show <name> --json` returns, including `installed`. `--full` requires `--json`.
 
 ### Requirement: `gig clis show` result
-`result` SHALL be the flattened definition: `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, auth?, install?, start_prompt?, verified?, installed}`. Each optional key is omitted when the flattened definition has none and is otherwise present:
+`result` SHALL be the flattened definition: `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, mcp?, auth?, install?, start_prompt?, verified?, installed}`. Each optional key is omitted when the flattened definition has none and is otherwise present:
 
 - `approval` is `{default?, modes}`.
 
@@ -82,6 +82,7 @@ With `--full`, `result` is an array in the same order whose entries are exactly 
 - `screen` is `{composer?, walls?, paste_chips?, image_chips?, popups?}`, each array present when set and a wall `{kind, text}`.
 - `chat` is `{id, locate?, live?, export?, import?, resume?, fork?}` with the set sub-keys present; `locate` is `{"reader": "<name>"}` or `{"export": [...]}`; `export` and `import` are `{"reader": "<name>"}`.
 - `events` is `{installer: {"reader": "<name>"}, path, disable_env?, config_flag?: {path, section, key}, moments: {<moment>: [{"event", "matcher"?}]}, payload?: {chat_field?, mid_turn_sources?, idle_field?}, reply?, note?}`.
+- `mcp` is `{installer: {"reader": "<name>"}, path, project?, key}`.
 - `auth` is `{check?: {files?, env?, argv?}, login?}`.
 - `install` is `{methods?: [{manager, check?, install?, upgrade?}], acp_adapter?: {binary, methods}}`.
 - `start_prompt` is the configured prompt mode.
@@ -201,10 +202,18 @@ Every `gig events` subcommand with `--json` prints a schema-1 envelope with `res
 
 Text mode renders `ls` as `CLI INSTALLER PATH MOMENTS TOOLS DETAIL` and `status` as `CLI TOOL STATE PATH DETAIL`; neither prints a config file's content.
 
+### Requirement: `gig mcp` results
+Every `gig mcp` subcommand with `--json` prints a schema-1 envelope with `result` and no `sources`; skipped definition and malformed-record warnings are in `warnings`:
+
+- `ls`: an array of rows `{cli, installed, installer, path, project?, key, found, servers, detail?}`. `installer` is `null` for a CLI without `mcp`; `servers` is an array (empty `[]` when none) of `{name, transport, owner, command?, url?, env_keys?, header_keys?}` with `env_keys` and `header_keys` sorted and URL userinfo stripped (no secret values ever emitted).
+- `install`: `{by, name, spec: {transport, argv?, url?, env?}, dry_run, record, record_error?, clis}`. Each `clis` entry is `{cli, path?, action, server?, reason?, error?}` with `action` in `written`, `unchanged`, `would-write`, `skipped`, `failed`.
+- `rm`: `{by, name?, dry_run, record, record_removed, record_error?, clis}`; each `clis` entry is `{cli, path?, action, server?, removed?, reason?, error?}` with `action` in `removed`, `absent`, `would-remove`, `skipped`, `failed`.
+- `status`: an array of rows `{cli, tool, server, path?, present, current, runnable, state, detail}`. `runnable` is `true`, `false`, or `null` (HTTP servers or unrecorded marks); `state` is `current`, `stale`, `dangling`, or `missing`. Unreadable configs emit a row with `tool: "*"` and `server: "*"`. `gig doctor`'s `mcp:<cli>` rows derive from the same status rows.
+
 ### Requirement: `gig doctor` result
 `gig doctor --json` SHALL print one schema-1 success envelope with `warnings: []` and the following `result`.
 
-- `checks` is an array of `{name, status, detail}` in report order. Each `status` is `ok`, `warn` or `fail`, and `detail` is a string. Check identifiers and their order are defined in [commands](/cli/commands.md#checks). A missing `cli:<name>` detail appends `; run gig clis install <cli>` when install methods are declared. A `version:<cli>` detail carries `<installed> (verified <verified>)` (appending `; run gig clis upgrade <cli>` when `installed < verified` and upgrade methods are declared) or `<installed>, newer than the verified <verified>`; an unreadable read carries `could not read a version from "<argv>": <reason>`, where the reason can be a timeout, an exit status or `output exceeded 64 KiB before a complete version line`. An `events:<cli>` detail lists each tool's `current` state, or names a stale/dangling tool and appends `; run gig events status`. An `auth:<cli>` row has `status: "ok"` with `detail: "ready (<method>)"` when ready or `status: "warn"` (never `"fail"`) with `detail: "not signed in; run <login>"` (or `"not signed in"` when `login` is unset) when unauthenticated.
+- `checks` is an array of `{name, status, detail}` in report order. Each `status` is `ok`, `warn` or `fail`, and `detail` is a string. Check identifiers and their order are defined in [commands](/cli/commands.md#checks). A missing `cli:<name>` detail appends `; run gig clis install <cli>` when install methods are declared. A `version:<cli>` detail carries `<installed> (verified <verified>)` (appending `; run gig clis upgrade <cli>` when `installed < verified` and upgrade methods are declared) or `<installed>, newer than the verified <verified>`; an unreadable read carries `could not read a version from "<argv>": <reason>`, where the reason can be a timeout, an exit status or `output exceeded 64 KiB before a complete version line`. An `events:<cli>` detail lists each tool's `current` state, or names a stale/dangling tool and appends `; run gig events status`. A `mcp:<cli>` detail lists `<tool>/<server> current` or names stale/dangling entries and appends `; run gig mcp status`. An `auth:<cli>` row has `status: "ok"` with `detail: "ready (<method>)"` when ready or `status: "warn"` (never `"fail"`) with `detail: "not signed in; run <login>"` (or `"not signed in"` when `login` is unset) when unauthenticated.
 - `here` is `{role, preset, sources}` with `role: "session"` and the selected preset's name. The key is always present. Its value is `null` when `$HOME` is unset or empty or the working directory cannot be read.
 - Each `here.sources` entry is `{source, name?, outcome, used}`. `source` is `hook`, `config`, `repo` or `built-in`, in the lookup order of the human report. The `name` key appears only for hooks and contains the hook name. Hook source text is used in the human label. `outcome` is the human outcome string, and `used` is always present as a boolean with exactly one `true` in the array.
 

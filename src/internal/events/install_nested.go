@@ -1,12 +1,12 @@
 package events
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/sahil87/gig/internal/clis"
+	"github.com/sahil87/gig/internal/jsonedit"
 )
 
 // nestedJSON installs hooks into a JSON settings file whose shape is
@@ -16,11 +16,11 @@ type nestedJSON struct{}
 
 // settingsRoot parses a settings body into an ordered tree. A missing or
 // whitespace-only file is an empty object; anything else must parse.
-func settingsRoot(path string, body []byte, exists bool) (*jnode, error) {
+func settingsRoot(path string, body []byte, exists bool) (*jsonedit.Node, error) {
 	if !exists || strings.TrimSpace(string(body)) == "" {
-		return objNode(), nil
+		return jsonedit.Obj(), nil
 	}
-	root, err := parseEmptyObject(string(body))
+	root, err := jsonedit.ParseEmptyObject(string(body))
 	if err != nil {
 		return nil, fmt.Errorf("%s: existing config is not valid JSON: %w", path, err)
 	}
@@ -30,7 +30,7 @@ func settingsRoot(path string, body []byte, exists bool) (*jnode, error) {
 // readSettings reads and parses a CLI's config for a read-only snapshot. A
 // missing file is an empty object; a read or parse problem is returned and
 // reported by the caller rather than treated as fatal.
-func readSettings(path string) (root *jnode, body string, exists bool, err error) {
+func readSettings(path string) (root *jsonedit.Node, body string, exists bool, err error) {
 	body, exists, err = readConfig(path)
 	if err != nil {
 		return nil, "", false, err
@@ -42,14 +42,14 @@ func readSettings(path string) (root *jnode, body string, exists bool, err error
 	return root, body, exists, nil
 }
 
-func encodeSettings(root *jnode, body string, exists bool) (string, error) {
+func encodeSettings(root *jsonedit.Node, body string, exists bool) (string, error) {
 	unit := "  "
 	trailing := true
 	if exists {
-		unit = detectIndent([]byte(body))
+		unit = jsonedit.DetectIndent([]byte(body))
 		trailing = strings.HasSuffix(body, "\n")
 	}
-	data, err := encodeJSON(root, unit, trailing)
+	data, err := jsonedit.Encode(root, unit, trailing, MaxConfigSize)
 	if err != nil {
 		return "", err
 	}
@@ -63,24 +63,24 @@ func encodeSettings(root *jnode, body string, exists bool) (string, error) {
 // object, an event that is not an array, or a matcher group whose `hooks` is not
 // an array). Errors name gig's own structure by position only — never a key or
 // value from the person's config, which the event names would otherwise quote.
-func nestedShapeProblem(root *jnode) string {
-	hooks := root.get("hooks")
+func nestedShapeProblem(root *jsonedit.Node) string {
+	hooks := root.Get("hooks")
 	if hooks == nil {
 		return ""
 	}
-	if hooks.kind != jObject {
+	if hooks.Kind != jsonedit.Object {
 		return `"hooks" is not an object`
 	}
-	for i, ev := range hooks.members {
-		if ev.val.kind != jArray {
+	for i, ev := range hooks.Members {
+		if ev.Val.Kind != jsonedit.Array {
 			return fmt.Sprintf(`the hooks entry at position %d is not an array`, i+1)
 		}
-		for j, g := range ev.val.elems {
-			if g.kind != jObject {
+		for j, g := range ev.Val.Elems {
+			if g.Kind != jsonedit.Object {
 				continue
 			}
-			hs := g.get("hooks")
-			if hs != nil && hs.kind != jArray {
+			hs := g.Get("hooks")
+			if hs != nil && hs.Kind != jsonedit.Array {
 				return fmt.Sprintf(`the group at hooks entry %d position %d has a "hooks" field that is not an array`, i+1, j+1)
 			}
 		}
@@ -88,28 +88,16 @@ func nestedShapeProblem(root *jnode) string {
 	return ""
 }
 
-// scalarString decodes a scalar string node; it returns "" for anything else.
-func scalarString(n *jnode) string {
-	if n == nil || n.kind != jScalar || !strings.HasPrefix(n.raw, `"`) {
-		return ""
-	}
-	var s string
-	if json.Unmarshal([]byte(n.raw), &s) != nil {
-		return ""
-	}
-	return s
-}
-
 // handlerType reports a handler's type for comparison. An absent type is not a
 // command handler here: install always writes "command", so a missing field is
 // a hand-edit and must read as stale. A type that is not a string likewise can
 // never equal what gig writes.
-func handlerType(n *jnode) string {
+func handlerType(n *jsonedit.Node) string {
 	if n == nil {
 		return absentHandlerType
 	}
-	if n.kind == jScalar && strings.HasPrefix(n.raw, `"`) {
-		return scalarString(n)
+	if n.Kind == jsonedit.Scalar && strings.HasPrefix(n.Raw, `"`) {
+		return n.ScalarString()
 	}
 	return invalidHandlerType
 }
@@ -136,12 +124,12 @@ func (nestedJSON) Install(def *clis.Definition, tool string, argv []string, dryR
 		}
 		// Already exactly what install would write: keep the file (and the
 		// tool's position beside another tool's) untouched.
-		hooks := root.get("hooks")
+		hooks := root.Get("hooks")
 		if hooks != nil && sameEntries(presentNestedEntries(hooks, tool), nestedEntryShape(desired)) {
 			return cur, nil
 		}
 		if hooks == nil {
-			hooks = objNode()
+			hooks = jsonedit.Obj()
 		}
 		stripNestedTool(hooks, tool)
 		for _, e := range desired {
@@ -149,8 +137,8 @@ func (nestedJSON) Install(def *clis.Definition, tool string, argv []string, dryR
 				return nil, fmt.Errorf("%s: %w", path, err)
 			}
 		}
-		if len(hooks.members) > 0 {
-			root.set("hooks", hooks)
+		if len(hooks.Members) > 0 {
+			root.Set("hooks", hooks)
 		}
 		body, err := encodeSettings(root, string(cur), exists)
 		if err != nil {
@@ -194,29 +182,29 @@ func removeAction(changed, dryRun bool) string {
 // and returns the number removed. An event array that holds none of the tool's
 // handlers — including a pre-existing empty one — is left exactly as it is; an
 // array left empty by the removal is deleted.
-func stripNestedTool(hooks *jnode, tool string) int {
+func stripNestedTool(hooks *jsonedit.Node, tool string) int {
 	removed := 0
-	var keptEvents []jmember
-	for _, ev := range hooks.members {
-		arr := ev.val
-		if arr.kind != jArray {
+	var keptEvents []jsonedit.Member
+	for _, ev := range hooks.Members {
+		arr := ev.Val
+		if arr.Kind != jsonedit.Array {
 			keptEvents = append(keptEvents, ev)
 			continue
 		}
-		var keptGroups []*jnode
+		var keptGroups []*jsonedit.Node
 		dropped := 0
-		for _, g := range arr.elems {
-			if g.kind != jObject {
+		for _, g := range arr.Elems {
+			if g.Kind != jsonedit.Object {
 				keptGroups = append(keptGroups, g)
 				continue
 			}
-			hs := g.get("hooks")
-			if hs == nil || hs.kind != jArray {
+			hs := g.Get("hooks")
+			if hs == nil || hs.Kind != jsonedit.Array {
 				keptGroups = append(keptGroups, g)
 				continue
 			}
-			var keptHandlers []*jnode
-			for _, h := range hs.elems {
+			var keptHandlers []*jsonedit.Node
+			for _, h := range hs.Elems {
 				if handlerOwnedBy(h, tool) {
 					removed++
 					continue
@@ -224,10 +212,10 @@ func stripNestedTool(hooks *jnode, tool string) int {
 				keptHandlers = append(keptHandlers, h)
 			}
 			switch {
-			case len(keptHandlers) == len(hs.elems):
+			case len(keptHandlers) == len(hs.Elems):
 				keptGroups = append(keptGroups, g)
 			case len(keptHandlers) > 0:
-				hs.elems = keptHandlers
+				hs.Elems = keptHandlers
 				keptGroups = append(keptGroups, g)
 			default:
 				dropped++
@@ -241,52 +229,52 @@ func stripNestedTool(hooks *jnode, tool string) int {
 		if len(keptGroups) == 0 {
 			continue // the removal emptied the event array: delete it
 		}
-		arr.elems = keptGroups
+		arr.Elems = keptGroups
 		keptEvents = append(keptEvents, ev)
 	}
-	hooks.members = keptEvents
+	hooks.Members = keptEvents
 	return removed
 }
 
 // handlerOwnedBy reports whether a handler is one gig installed for tool. The
 // mark decides ownership — a hand-edited handler type does not un-own it, so
 // install still replaces it and rm still removes it.
-func handlerOwnedBy(h *jnode, tool string) bool {
-	if h == nil || h.kind != jObject {
+func handlerOwnedBy(h *jsonedit.Node, tool string) bool {
+	if h == nil || h.Kind != jsonedit.Object {
 		return false
 	}
-	return MarkedTool(scalarString(h.get("command"))) == tool
+	return MarkedTool(h.Get("command").ScalarString()) == tool
 }
 
 // nestedGroupNode is the matcher group install writes for one entry.
-func nestedGroupNode(e Entry) *jnode {
-	g := objNode()
+func nestedGroupNode(e Entry) *jsonedit.Node {
+	g := jsonedit.Obj()
 	if e.Matcher != "" {
-		g.set("matcher", strNode(e.Matcher))
+		g.Set("matcher", jsonedit.Str(e.Matcher))
 	}
-	hs := arrNode()
-	hs.elems = append(hs.elems, nestedHandlerNode(e))
-	g.set("hooks", hs)
+	hs := jsonedit.Arr()
+	hs.Elems = append(hs.Elems, nestedHandlerNode(e))
+	g.Set("hooks", hs)
 	return g
 }
 
-func appendNested(hooks *jnode, e Entry) error {
-	arr := hooks.get(e.Event)
+func appendNested(hooks *jsonedit.Node, e Entry) error {
+	arr := hooks.Get(e.Event)
 	if arr == nil {
-		arr = arrNode()
-		hooks.set(e.Event, arr)
-	} else if arr.kind != jArray {
+		arr = jsonedit.Arr()
+		hooks.Set(e.Event, arr)
+	} else if arr.Kind != jsonedit.Array {
 		return fmt.Errorf("\"hooks.%s\" is not an array; refusing to change it", e.Event)
 	}
-	arr.elems = append(arr.elems, nestedGroupNode(e))
+	arr.Elems = append(arr.Elems, nestedGroupNode(e))
 	return nil
 }
 
 // nestedHandlerNode is the handler object install writes for one entry.
-func nestedHandlerNode(e Entry) *jnode {
-	h := objNode()
-	h.set("type", strNode("command"))
-	h.set("command", strNode(e.Command))
+func nestedHandlerNode(e Entry) *jsonedit.Node {
+	h := jsonedit.Obj()
+	h.Set("type", jsonedit.Str("command"))
+	h.Set("command", jsonedit.Str(e.Command))
 	return h
 }
 
@@ -307,7 +295,7 @@ func (nestedJSON) Remove(def *clis.Definition, tool string, dryRun bool) (Remove
 		if problem := nestedShapeProblem(root); problem != "" {
 			return nil, fmt.Errorf("%s: %s; refusing to change it", path, problem)
 		}
-		hooks := root.get("hooks")
+		hooks := root.Get("hooks")
 		if hooks == nil {
 			return cur, nil
 		}
@@ -315,10 +303,10 @@ func (nestedJSON) Remove(def *clis.Definition, tool string, dryRun bool) (Remove
 		if removed == 0 {
 			return cur, nil
 		}
-		if len(hooks.members) == 0 {
-			root.del("hooks")
+		if len(hooks.Members) == 0 {
+			root.Del("hooks")
 		} else {
-			root.set("hooks", hooks)
+			root.Set("hooks", hooks)
 		}
 		body, err := encodeSettings(root, string(cur), exists)
 		if err != nil {
@@ -360,7 +348,7 @@ func (nestedJSON) Present(def *clis.Definition) (Snapshot, error) {
 	if exists {
 		snap.Body = body
 	}
-	hooks := root.get("hooks")
+	hooks := root.Get("hooks")
 	if problem := nestedShapeProblem(root); problem != "" {
 		snap.Problems[problemAll] = fmt.Sprintf("%s: %s", path, problem)
 		return snap, nil
@@ -379,19 +367,19 @@ func (nestedJSON) Present(def *clis.Definition) (Snapshot, error) {
 }
 
 // allMarkedTools lists the tools owning any handler under a hooks object.
-func allMarkedTools(hooks *jnode) map[string]bool {
+func allMarkedTools(hooks *jsonedit.Node) map[string]bool {
 	tools := map[string]bool{}
-	for _, ev := range hooks.members {
-		if ev.val.kind != jArray {
+	for _, ev := range hooks.Members {
+		if ev.Val.Kind != jsonedit.Array {
 			continue
 		}
-		for _, g := range ev.val.elems {
-			hs := g.get("hooks")
-			if hs == nil || hs.kind != jArray {
+		for _, g := range ev.Val.Elems {
+			hs := g.Get("hooks")
+			if hs == nil || hs.Kind != jsonedit.Array {
 				continue
 			}
-			for _, h := range hs.elems {
-				if t := MarkedTool(scalarString(h.get("command"))); t != "" {
+			for _, h := range hs.Elems {
+				if t := MarkedTool(h.Get("command").ScalarString()); t != "" {
 					tools[t] = true
 				}
 			}
@@ -409,40 +397,40 @@ func (nestedJSON) CurrentFrom(snap Snapshot, def *clis.Definition, tool string, 
 // group around them (with the group's hooks narrowed to this tool's handlers),
 // so any altered field at either level — missing or extra, whichever JSON type —
 // reads as stale.
-func presentNestedEntries(hooks *jnode, tool string) []Entry {
+func presentNestedEntries(hooks *jsonedit.Node, tool string) []Entry {
 	var out []Entry
-	for _, ev := range hooks.members {
-		if ev.val.kind != jArray {
+	for _, ev := range hooks.Members {
+		if ev.Val.Kind != jsonedit.Array {
 			continue
 		}
-		for _, g := range ev.val.elems {
-			if g.kind != jObject {
+		for _, g := range ev.Val.Elems {
+			if g.Kind != jsonedit.Object {
 				continue
 			}
-			matcherNode := g.get("matcher")
-			hs := g.get("hooks")
-			if hs == nil || hs.kind != jArray {
+			matcherNode := g.Get("matcher")
+			hs := g.Get("hooks")
+			if hs == nil || hs.Kind != jsonedit.Array {
 				continue
 			}
 			var owned []Entry
-			for _, h := range hs.elems {
-				cmd := scalarString(h.get("command"))
+			for _, h := range hs.Elems {
+				cmd := h.Get("command").ScalarString()
 				if MarkedTool(cmd) != tool {
 					continue
 				}
 				owned = append(owned, Entry{
-					Event:          ev.key,
-					Matcher:        scalarString(matcherNode),
+					Event:          ev.Key,
+					Matcher:        matcherNode.ScalarString(),
 					MatcherPresent: matcherNode != nil,
 					Command:        cmd,
-					Type:           handlerType(h.get("type")),
-					RawHandler:     canonicalNode(h),
+					Type:           handlerType(h.Get("type")),
+					RawHandler:     jsonedit.Canonical(h),
 				})
 			}
 			if len(owned) == 0 {
 				continue
 			}
-			group := canonicalNode(nestedGroupView(g, tool))
+			group := jsonedit.Canonical(nestedGroupView(g, tool))
 			for i := range owned {
 				owned[i].RawGroup = group
 			}
@@ -456,21 +444,21 @@ func presentNestedEntries(hooks *jnode, tool string) []Entry {
 // (matcher, any other group-level field) with its hooks narrowed to the
 // handlers this tool owns, so a person's handlers beside gig's do not make the
 // group different from what install writes.
-func nestedGroupView(g *jnode, tool string) *jnode {
-	view := objNode()
-	for _, m := range g.members {
-		if m.key == "hooks" {
+func nestedGroupView(g *jsonedit.Node, tool string) *jsonedit.Node {
+	view := jsonedit.Obj()
+	for _, m := range g.Members {
+		if m.Key == "hooks" {
 			continue
 		}
-		view.members = append(view.members, m)
+		view.Members = append(view.Members, m)
 	}
-	hs := arrNode()
-	for _, h := range g.get("hooks").elems {
+	hs := jsonedit.Arr()
+	for _, h := range g.Get("hooks").Elems {
 		if handlerOwnedBy(h, tool) {
-			hs.elems = append(hs.elems, h)
+			hs.Elems = append(hs.Elems, h)
 		}
 	}
-	view.set("hooks", hs)
+	view.Set("hooks", hs)
 	return view
 }
 
@@ -498,8 +486,8 @@ func nestedEntryShape(entries []Entry) []Entry {
 	out := make([]Entry, len(entries))
 	for i, e := range entries {
 		e.Type = "command"
-		e.RawHandler = canonicalNode(nestedHandlerNode(e))
-		e.RawGroup = canonicalNode(nestedGroupNode(e))
+		e.RawHandler = jsonedit.Canonical(nestedHandlerNode(e))
+		e.RawGroup = jsonedit.Canonical(nestedGroupNode(e))
 		out[i] = e
 	}
 	return out

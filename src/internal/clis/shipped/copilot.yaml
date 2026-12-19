@@ -81,3 +81,8 @@ install:
     - manager: npm
       install: ["npm", "install", "-g", "@github/copilot"]
       upgrade: ["npm", "install", "-g", "@github/copilot@latest"]
+mcp:
+  installer: { reader: json-map }
+  path: "${COPILOT_HOME:-~/.copilot}/mcp-config.json"
+  project: ".mcp.json"
+  key: "mcpServers"

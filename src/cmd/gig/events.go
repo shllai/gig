@@ -31,10 +31,10 @@ exits 0: the CLI's hook payload reaches the command on stdin unchanged, its
 output is discarded, and it can never inject context, answer a permission or
 block a tool.
 
-gig events install is the only gig command that writes into another tool's
-configuration. Every entry it writes is marked with the installing tool's name,
-leaves other tools' and the person's entries untouched, and is removed by
-gig events rm. An events path may not contain a ".." component.
+gig events install and gig mcp install are the only gig commands that write into another
+tool's configuration. Every entry they write is marked with the installing tool's
+name, leaves other tools' and the person's entries untouched, and is removed by
+gig events rm or gig mcp rm. An events path may not contain a ".." component.
 
 Exit codes: 0 success, 1 operational failure, 2 usage error.`,
 		Example: `  gig events ls

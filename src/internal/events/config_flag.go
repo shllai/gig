@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/sahil87/gig/internal/clis"
+	"github.com/sahil87/gig/internal/tomledit"
 )
 
 // ConfigFlagPath expands cf.Path at call time and refuses any `..` component.
@@ -25,9 +26,9 @@ func ensureConfigFlag(cf *clis.EventConfigFlag, dryRun bool) (path string, chang
 			flipped, prev = true, "absent"
 			return []byte(fmt.Sprintf("[%s]\n%s = true\n", cf.Section, cf.Key)), nil
 		}
-		parts := tomlParts(string(cur))
+		parts := tomledit.Parts(string(cur))
 		lines := partsToLines(parts)
-		ctx, err := tomlContexts(lines)
+		ctx, err := tomledit.Contexts(lines)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
@@ -48,7 +49,7 @@ func ensureConfigFlag(cf *clis.EventConfigFlag, dryRun bool) (path string, chang
 		}
 
 		flipped, prev = true, "absent"
-		style := tomlTermStyle(parts)
+		style := tomledit.TermStyle(parts)
 		if scan.sectionHeader >= 0 {
 			insertAt := scan.sectionLastKey + 1
 			if scan.sectionLastKey < 0 {
@@ -73,9 +74,9 @@ func revertConfigFlag(cf *clis.EventConfigFlag, prev string, dryRun bool) (chang
 		if !exists {
 			return cur, nil
 		}
-		parts := tomlParts(string(cur))
+		parts := tomledit.Parts(string(cur))
 		lines := partsToLines(parts)
-		ctx, err := tomlContexts(lines)
+		ctx, err := tomledit.Contexts(lines)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
@@ -99,7 +100,7 @@ func revertConfigFlag(cf *clis.EventConfigFlag, prev string, dryRun bool) (chang
 		}
 
 		protected := make([]bool, len(parts))
-		for i := len(parts); i > 0 && isBlankTOML(lines[i-1]); i-- {
+		for i := len(parts); i > 0 && tomledit.IsBlank(lines[i-1]); i-- {
 			protected[i-1] = true
 		}
 
@@ -113,7 +114,7 @@ func revertConfigFlag(cf *clis.EventConfigFlag, prev string, dryRun bool) (chang
 				if i == scan.valLine {
 					continue
 				}
-				if !isBlankTOML(lines[i]) {
+				if !tomledit.IsBlank(lines[i]) {
 					sectionEmpty = false
 					break
 				}
@@ -132,7 +133,7 @@ func revertConfigFlag(cf *clis.EventConfigFlag, prev string, dryRun bool) (chang
 				keep = append(keep, i)
 			}
 		}
-		keep = collapseBlankGaps(lines, keep, protected)
+		keep = tomledit.CollapseBlankGaps(lines, keep, protected)
 		out := make([]string, len(keep))
 		for i, idx := range keep {
 			out[i] = parts[idx]
@@ -153,16 +154,16 @@ type configFlagScan struct {
 	sectionEnd     int
 }
 
-func scanConfigFlag(lines []string, ctx tomlContext, cf *clis.EventConfigFlag) (configFlagScan, error) {
+func scanConfigFlag(lines []string, ctx tomledit.Context, cf *clis.EventConfigFlag) (configFlagScan, error) {
 	res := configFlagScan{sectionHeader: -1, sectionLastKey: -1, sectionEnd: len(lines)}
 	curSection := ""
 	inTargetSection := false
 
 	for i, line := range lines {
-		if !ctx.topLevel[i] {
+		if !ctx.TopLevel[i] {
 			continue
 		}
-		if headerParts, isArray, ok := parseTOMLTableHeaderParts(line); ok {
+		if headerParts, isArray, ok := tomledit.ParseTableHeaderParts(line); ok {
 			if inTargetSection {
 				res.sectionEnd = i
 				inTargetSection = false
@@ -189,7 +190,7 @@ func scanConfigFlag(lines []string, ctx tomlContext, cf *clis.EventConfigFlag) (
 		if trimmed == "" || trimmed[0] == '#' {
 			continue
 		}
-		keyParts, rest, kok, kerr := parseTOMLKeyParts(trimmed)
+		keyParts, rest, kok, kerr := tomledit.ParseKeyParts(trimmed)
 		if kerr != nil || !kok {
 			continue
 		}
@@ -199,7 +200,7 @@ func scanConfigFlag(lines []string, ctx tomlContext, cf *clis.EventConfigFlag) (
 		}
 		if inTargetSection {
 			bodyEnd := i + 1
-			for bodyEnd < len(lines) && !ctx.topLevel[bodyEnd] {
+			for bodyEnd < len(lines) && !ctx.TopLevel[bodyEnd] {
 				bodyEnd++
 			}
 			res.sectionLastKey = bodyEnd - 1
@@ -258,7 +259,7 @@ func replaceTOMLSpan(part string, start, end int, replacement string) string {
 func partsToLines(parts []string) []string {
 	lines := make([]string, len(parts))
 	for i, p := range parts {
-		lines[i] = tomlLineText(p)
+		lines[i] = tomledit.LineText(p)
 	}
 	return lines
 }
@@ -269,7 +270,7 @@ func insertConfigFlagLine(parts []string, at int, newLine, style string) string 
 		at = len(parts)
 	}
 	out = append(out, parts[:at]...)
-	if at > 0 && !tomlTerminated(out[len(out)-1]) {
+	if at > 0 && !tomledit.Terminated(out[len(out)-1]) {
 		out[len(out)-1] += style
 	}
 	out = append(out, newLine)

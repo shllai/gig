@@ -40,6 +40,7 @@ type raw struct {
 	Screen       *Screen              `yaml:"screen"`
 	Chat         *rawChat             `yaml:"chat"`
 	Events       *rawEvents           `yaml:"events"`
+	MCP          *MCP                 `yaml:"mcp"`
 	Auth         *Auth                `yaml:"auth"`
 	Install      *Install             `yaml:"install"`
 	StartPrompt  string               `yaml:"start_prompt"`
@@ -217,6 +218,9 @@ func (r raw) validate() error {
 		return err
 	}
 	if err := checkRawEvents(r.Events); err != nil {
+		return err
+	}
+	if err := checkMCP(r.MCP); err != nil {
 		return err
 	}
 	if err := checkAuth(r.Auth); err != nil {

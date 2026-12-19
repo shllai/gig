@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Agent CLI definitions covering YAML format, the seven shipped CLIs, approval modes, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, meta, home, instructions, commands, auth readiness, install and upgrade methods, model discovery, process, skills, screen patterns, chat facts, lifecycle events, verified versions, extends flattening, user overrides and fail-open validation."
+description: "Agent CLI definitions covering YAML format, the seven shipped CLIs, approval modes, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, meta, home, instructions, commands, auth readiness, install and upgrade methods, model discovery, process, skills, screen patterns, chat facts, lifecycle events, MCP config facts, verified versions, extends flattening and fail-open validation."
 ---
 # Agent CLI Definitions
 
@@ -8,12 +8,12 @@ description: "Agent CLI definitions covering YAML format, the seven shipped CLIs
 
 ## Overview
 
-What gig knows about an agent CLI — how to start it, how it takes a model and an effort level, its display metadata, canonical config home, instruction and custom command paths, non-secret auth readiness and login command, declarative install and upgrade methods (including separate ACP adapters), the process it runs as, where it loads skills from, what its screen shows, where its chats live and how to resume or fork one, how it reports lifecycle events, and the version those facts were checked against — is data (Constitution V). One YAML file describes one CLI. Seven definitions ship embedded in the binary (`src/internal/clis/shipped/*.yaml`, `go:embed`); users add or replace definitions in `~/.config/gig/clis/<name>.yaml`. Loading, validation and flattening live in `src/internal/clis`. The resolver that consumes definitions is in [roles-and-resolver](/resolution/roles-and-resolver.md); the chat readers selected by `chat` are in [chats](/resolution/chats.md); the commands that show them, including `gig skills dirs`, `gig auth status` and `gig clis install|upgrade`, are in [commands](/cli/commands.md). How a definition's `discover` key is used to list models is in [model-discovery](/resolution/model-discovery.md); how `events` is installed and inspected is in [lifecycle-events](/resolution/lifecycle-events.md).
+What gig knows about an agent CLI — how to start it, how it takes a model and an effort level, its display metadata, canonical config home, instruction and custom command paths, non-secret auth readiness and login command, declarative install and upgrade methods (including separate ACP adapters), the process it runs as, where it loads skills from, what its screen shows, where its chats live and how to resume or fork one, how it reports lifecycle events, where it stores MCP server configs, and the version those facts were checked against — is data (Constitution V). One YAML file describes one CLI. Seven definitions ship embedded in the binary (`src/internal/clis/shipped/*.yaml`, `go:embed`); users add or replace definitions in `~/.config/gig/clis/<name>.yaml`. Loading, validation and flattening live in `src/internal/clis`. The resolver that consumes definitions is in [roles-and-resolver](/resolution/roles-and-resolver.md); the chat readers selected by `chat` are in [chats](/resolution/chats.md); the commands that show them, including `gig skills dirs`, `gig auth status`, `gig clis install|upgrade` and `gig mcp`, are in [commands](/cli/commands.md). How a definition's `discover` key is used to list models is in [model-discovery](/resolution/model-discovery.md); how `events` is installed and inspected is in [lifecycle-events](/resolution/lifecycle-events.md); how `mcp` is inspected and managed is in [mcp](/resolution/mcp.md).
 
 ## Requirements
 
 ### Requirement: File format
-A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `approval`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `auth`, `install` and `verified`. Unknown top-level keys are a validation error (strict decode).
+A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `approval`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `mcp`, `auth`, `install` and `verified`. Unknown top-level keys are a validation error (strict decode).
 
 | Key | Meaning |
 |-----|---------|
@@ -38,6 +38,7 @@ A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, 
 | `chat` | Chat facts: `{id, locate, live?, export?, import?, resume?, fork?}`. Optional |
 | `start_prompt` | How a start command takes an opening prompt: `argument` or `flag:<name>`. Optional |
 | `events` | Lifecycle-event facts: `{installer, path, disable_env?, config_flag?, moments, payload?, reply?, note?}`. Optional |
+| `mcp` | MCP config facts: `{installer: {reader}, path, project?, key}`. Optional |
 | `auth` | Non-secret authentication readiness facts: `{check?: {files?, env?, argv?}, login?}`. Optional |
 | `install` | Declarative package-manager install/upgrade methods for the CLI and optional separate ACP adapter: `{methods?, acp_adapter?}`. Optional |
 | `verified` | The CLI version these facts were last checked against. Optional |
@@ -211,6 +212,15 @@ The moment names are the closed vocabulary in [lifecycle-events](/resolution/lif
 - **WHEN** `gig clis show x --json` runs
 - **THEN** `result.events` is claude's block, and `gig events status` reports x and claude as sharing one config path
 
+### Requirement: `mcp`
+`mcp` is an optional map `{installer, path, project?, key}` (`*clis.MCP`) decoded strictly (`KnownFields(true)`), replaced whole via `cloneMCP` through `extends`, surfaced in `gig clis show` (human YAML and JSON) and `gig clis --json --full`, and omitted from compact `gig clis --json`:
+
+- `installer` (`*MCPInstaller`): required with `reader` in the closed vocabulary `clis.MCPInstallers` (`"json-map"`, `"toml-table"`, `"opencode-json"`).
+- `path`: required string satisfying `validUserPath` (`~`, `~/…`, `/…`, or `${NAME:-default}…` with no `..` segment and no extra `$`).
+- `project`: optional string satisfying `validSkillProject` (relative path, no leading `/` or `~`, no `..`, no `$`).
+- `key`: required non-empty dot-separated key path where every segment matches `^[A-Za-z0-9_-]+$` (no empty segments, no leading/trailing `.`).
+- Helper `(d *Definition) HasMCP() bool` reports `d.MCP != nil`. Invalid `mcp:` blocks in user definitions fail open with a warning during `clis.Load`.
+
 ### Requirement: `meta`, `home`, `instructions` and `commands`
 Four optional keys hold static UI and filesystem facts per CLI. All four are decoded strictly (`KnownFields(true)`), replaced whole through `extends`, surfaced in `gig clis show <name>` (human YAML and JSON) and `gig clis --json --full`, and omitted from compact `gig clis --json`:
 
@@ -291,7 +301,7 @@ A definition MAY extend one parent, resolved by name against the merged shipped 
 - `description`, `prompt` and `skill_prefix` take the child's value when non-empty.
 - Lists (`start`, `run`, `can.effort`) share one rule: absent inherits the parent's list, present replaces it, and an explicitly empty list replaces it with nothing. `run: []` therefore removes the headless form.
 - `discover` is replaced whole: absent inherits the parent's, present replaces it entirely, and `discover: {}` replaces it with no discovery.
-- `process`, `skills`, `screen`, `approval`, `meta`, `home`, `instructions`, `commands`, `auth` and `install` follow the same replace-whole rule as `discover`.
+- `process`, `skills`, `screen`, `approval`, `meta`, `home`, `instructions`, `commands`, `mcp`, `auth` and `install` follow the same replace-whole rule as `discover`.
 - `chat` merges per sub-key: `id`, `locate`, `live`, `export`, `import`, `resume` and `fork` each replace the parent's when set. `start_prompt` is a scalar: the child's non-empty value wins.
 - `events` merges per sub-key: `installer`, `path`, `disable_env`, `config_flag`, `reply` and `note` are child-wins when present (including an explicitly empty `disable_env`, `reply` or `note`); `moments` merge per moment (a child's list replaces the parent's for that moment); `payload` merges per field.
 - `verified` takes the child's value when non-empty.
@@ -310,7 +320,7 @@ A chain longer than 5 definitions, a cycle, or an unknown parent is a validation
 - **THEN** `command.start` is claude's argument list with `kimi-k3`, `env` is `{"ANTHROPIC_API_KEY": "$MOONSHOT_API_KEY"}`, and `gig who session --cli claude-moonshot` still resolves claude's `opus`
 
 ### Requirement: Shipped definitions
-gig SHALL ship `agy`, `claude`, `codex`, `copilot`, `kimi`, `opencode` and `pi`. Each carries `meta`, `home`, `instructions`, `auth`, `process`, `skills`, `events` and `verified`, `commands` where custom command directories apply (all except `copilot`), `chat` where chats can be located, resumed or forked, `start_prompt` where an opening prompt is accepted, and `screen` where values are known. Their `description` values are `agy (Gemini)`, `Claude Code`, `OpenAI Codex CLI`, `GitHub Copilot CLI; uses its default model unless a preset names one`, `Kimi CLI; uses your default_model unless a preset names a model`, `OpenCode; uses its default model unless a preset names one` and `pi coding agent; uses its default model unless a preset names one`, respectively. The YAML comments in each shipped file carry provenance. Any other CLI (including user-supplied `~/.config/gig/clis/gemini.yaml`) is supported via user definitions, with built-in chat reader `gemini` (`ChatReaderGemini` / `geminiReader` / `parseGoogleStats`) remaining available.
+gig SHALL ship `agy`, `claude`, `codex`, `copilot`, `kimi`, `opencode` and `pi`. Each carries `meta`, `home`, `instructions`, `auth`, `process`, `skills`, `events`, `mcp`, `install` and `verified`, `commands` where custom command directories apply (all except `copilot`), `chat` where chats can be located, resumed or forked, `start_prompt` where an opening prompt is accepted, and `screen` where values are known. Their `description` values are `agy (Gemini)`, `Claude Code`, `OpenAI Codex CLI`, `GitHub Copilot CLI; uses its default model unless a preset names one`, `Kimi CLI; uses your default_model unless a preset names a model`, `OpenCode; uses its default model unless a preset names one` and `pi coding agent; uses its default model unless a preset names one`, respectively. The YAML comments in each shipped file carry provenance. Any other CLI (including user-supplied `~/.config/gig/clis/gemini.yaml`) is supported via user definitions, with built-in chat reader `gemini` (`ChatReaderGemini` / `geminiReader` / `parseGoogleStats`) remaining available.
 
 | CLI | session | orchestrator | worker | review | fast | prompt | `can.effort` | `skill_prefix` |
 |-----|---------|--------------|--------|--------|-------|--------|--------------|----------------|
@@ -403,6 +413,18 @@ Claude Code reads only its own directory, not `.agents/skills`. The opencode nam
 | copilot | GitHub Copilot CLI / `copilot` | `COPILOT_HOME` / `~/.copilot` | `${COPILOT_HOME:-~/.copilot}/copilot-instructions.md` / `.github/copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `GEMINI.md` | — (omitted) | env `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`, file `config.json` / `copilot login` |
 | opencode | OpenCode / `opencode` | `OPENCODE_CONFIG_DIR` / `~/.config/opencode` | `${XDG_CONFIG_HOME:-~/.config}/opencode/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | `${XDG_CONFIG_HOME:-~/.config}/opencode/commands` / `.opencode/commands` | env `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, files `auth.json`, `openrouter.key`, argv `opencode auth list` / `opencode auth login` |
 | kimi | Kimi Code CLI / `kimi` | `KIMI_CODE_HOME` / `~/.kimi-code` | `${KIMI_CODE_HOME:-~/.kimi-code}/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | — / `.claude/commands` | env `KIMI_API_KEY`, `MOONSHOT_API_KEY`, files `credentials.json`, `config.toml` / `kimi login` |
+
+**MCP facts**
+
+| CLI | `mcp.installer.reader` | `mcp.path` | `mcp.project` | `mcp.key` |
+|---|---|---|---|---|
+| `claude` | `json-map` | `${CLAUDE_CONFIG_DIR:-~}/.claude.json` | `.mcp.json` | `mcpServers` |
+| `codex` | `toml-table` | `${CODEX_HOME:-~/.codex}/config.toml` | `.codex/config.toml` | `mcp_servers` |
+| `pi` | `json-map` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json` | `.pi/mcp.json` | `mcpServers` |
+| `agy` | `json-map` | `~/.gemini/config/mcp_config.json` | — (omitted) | `mcpServers` |
+| `copilot` | `json-map` | `${COPILOT_HOME:-~/.copilot}/mcp-config.json` | `.mcp.json` | `mcpServers` |
+| `opencode` | `opencode-json` | `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json` | `opencode.json` | `mcp.servers` |
+| `kimi` | `json-map` | `${KIMI_CODE_HOME:-~/.kimi-code}/mcp.json` | `.mcp.json` | `mcpServers` |
 
 **Install and ACP adapter facts**
 

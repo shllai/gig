@@ -15,7 +15,7 @@ Answering "who plays this role here" MUST NOT touch the network or block on a sl
 `gig` MUST NOT know about tmux, HexoKit, fab stages or any single calling tool. Callers supply their context through documented, generic inputs: flags and the context hook. `gig` ships five roles (`session`, `orchestrator`, `worker`, `review`, `fast`) and lets callers register more. It assigns no meaning to a role beyond resolution. Rationale: the reason this tool exists is that the question was trapped inside two tools.
 
 ### V. Agent CLIs Are Data
-Every fact `gig` holds about an agent CLI SHALL be described in data that ships with the binary and that users can extend or override, not in per-CLI code paths. That covers how to start it and how it takes a model and an effort level. It also covers the process it runs as, where it loads skills from, what its screen shows, where its chats live, how it reports lifecycle events, and the version these facts were checked against. Where reading a CLI's own files needs code, the definition names a built-in reader (`{reader: <name>}`) or a command (`argv`), and data selects it. Rationale: new CLIs and changed flags should not need a code change, and a fact held twice drifts.
+Every fact `gig` holds about an agent CLI SHALL be described in data that ships with the binary and that users can extend or override, not in per-CLI code paths. That covers how to start it and how it takes a model, an effort level, and an approval mode (`approval`). It also covers display metadata (`meta`), canonical configuration home (`home`), authentication readiness (`auth`), instruction and command paths (`instructions`, `commands`), install/upgrade methods (`install`), MCP server config (`mcp`), ACP streaming (`acp`), local non-secret quota (`quota`), the process it runs as, where it loads skills from, what its screen shows, where its chats live, how it reports lifecycle events, and the version these facts were checked against. Where reading a CLI's own files needs code, the definition names a built-in reader (`{reader: <name>}`) or a command (`argv`), and data selects it. Rationale: new CLIs and changed flags should not need a code change, and a fact held twice drifts.
 
 ### VI. Presets Are the Only Saved Choice
 A scope stores a preset name and nothing else: the user's config, a repo's `gig.yaml`, and whatever the context hook answers. `gig` MUST NOT save per-role settings outside a preset, and MUST NOT read preference overrides from environment variables (the toolkit's config-home standard). One-launch overrides are flags. Rationale: one way to configure, visible to every UI, the same in every process.
@@ -34,8 +34,8 @@ Behavior changes SHALL be developed test-first: the failing tests that state the
 
 Explicit portability commands (`gig chat export`, `gig chat export render`, `gig chat import`) MAY read a chat file, normalize it into a canonical transcript, copy native session files, render Markdown output, and store private (`0700`/`0600`) snapshot bundles under gig's state home (`<state>/gig/exports/`), or write a caller-requested archive or rendered output file. Conversation text MUST still never appear in logs, error messages, diagnostics, or telemetry (Principle VII). Rationale: transcripts hold secrets (Principle VII), passive inspection only needs paths and numeric stats, and explicit user-invoked export/import handles transcripts privately and deterministically.
 
-### XI. Other Tools' Config Is Written Only Through `gig events`
-`gig` writes into an agent CLI's own configuration only through `gig events install`. Every entry it writes is marked with the installing tool's name, leaves other tools' and the person's entries untouched, and is removed by `gig events rm`. `gig` recognizes its entries only by the mark inside each entry's own content — never by a comment, a position or a surrounding block — because an agent CLI may rewrite its config and drop comments. One explicit exception for agent CLI session stores: `gig chat import` MAY create a **new** session file (with a freshly minted session ID, written atomically, never overwriting an existing session or modifying CLI configuration) in a target CLI's native session store. No other command writes outside gig's own config and state homes, except the toolkit's telemetry files (§ Usage Telemetry). Rationale: an agent's config belongs to the person and to several tools at once.
+### XI. Other Tools' Config Is Written Only Through Ownership-Marked Installers (`gig events` and `gig mcp`)
+`gig` writes into an agent CLI's own configuration only through `gig events install` and `gig mcp install`. Every entry each writes is marked with the installing tool's name, leaves other tools' and the person's entries untouched, refuses to clobber unmarked user-owned entries of the same name, and is removed only for that tool by `gig events rm` or `gig mcp rm`. `gig` recognizes its entries only by the mark inside each entry's own content — never by a comment, a position or a surrounding block — because an agent CLI may rewrite its config and drop comments. One explicit exception for agent CLI session stores: `gig chat import` MAY create a **new** session file (with a freshly minted session ID, written atomically, never overwriting an existing session or modifying CLI configuration) in a target CLI's native session store. No other command writes outside gig's own config and state homes, except the toolkit's telemetry files (§ Usage Telemetry). Rationale: an agent's config belongs to the person and to several tools at once.
 
 ## Additional Constraints
 
@@ -71,7 +71,7 @@ The telemetry files (`~/.config/shll/telemetry.json` and `$XDG_STATE_HOME/shll/t
 
 ## Governance
 
-**Version**: 1.9.1 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-18
+**Version**: 1.10.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-19
 
 <!-- 2026-12-05 (261205-ekv0): Trimmed Additional Constraints § PR Evidence to the rules
      specific to gig. The toolkit's `pr-evidence` standard (shll PR #126) now owns the
@@ -124,3 +124,9 @@ The telemetry files (`~/.config/shll/telemetry.json` and `$XDG_STATE_HOME/shll/t
      sahil87/shll to shllai/shll-cli following the GitHub org migration. Module Path
      Stability (github.com/sahil87/gig) and telemetry import remain unchanged. Patch
      version bump from 1.9.0 to 1.9.1. -->
+
+<!-- 2026-12-19 (261219-6t5u): Amended Principle XI to authorize ownership-marked MCP config
+     writes via gig mcp install / gig mcp rm under identical content-based ownership rules,
+     non-clobber guarantees, and user/other-tool preservation as gig events; updated
+     Principle V to enumerate the expanded definition facts (meta, home, auth, instructions,
+     commands, approval, install, mcp, acp, quota). Minor version bump from 1.9.1 to 1.10.0. -->

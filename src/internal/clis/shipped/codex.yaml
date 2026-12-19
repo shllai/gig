@@ -101,3 +101,8 @@ install:
       - manager: npm
         install: ["npm", "install", "-g", "@agentclientprotocol/codex-acp"]
         upgrade: ["npm", "install", "-g", "@agentclientprotocol/codex-acp@latest"]
+mcp:
+  installer: { reader: toml-table }
+  path: "${CODEX_HOME:-~/.codex}/config.toml"
+  project: ".codex/config.toml"
+  key: "mcp_servers"

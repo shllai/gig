@@ -1,0 +1,11 @@
+# MCP server configuration: list, dry-run install, stdio + --env + --url install,
+# status, doctor mcp:<cli> checks, and ownership-scoped removal on a throwaway rig.
+gig mcp ls
+gig mcp install --by hexokit linear --dry-run --env 'LINEAR_API_KEY=$LINEAR_API_KEY' -- claude mcp-linear
+gig mcp install --by hexokit linear --env 'LINEAR_API_KEY=$LINEAR_API_KEY' -- claude mcp-linear
+gig mcp install --by hexokit docs --cli claude --url https://mcp.example.com/sse
+gig mcp ls claude --json
+gig mcp status
+gig doctor
+gig mcp rm --by hexokit
+gig mcp status

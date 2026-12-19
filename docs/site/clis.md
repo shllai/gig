@@ -121,3 +121,29 @@ matching methods are declared.
 | `kimi` | `brew` (`kimi-code`), `npm` (`@moonshot-ai/kimi-code`) | *(native ACP)* |
 | `opencode` | `brew` (`opencode`), `npm` (`opencode-ai`) | *(native ACP)* |
 | `pi` | `brew` (`pi-coding-agent`), `npm` (`@earendil-works/pi-coding-agent`) | `pi-acp` via `npm` (`pi-acp`) |
+
+## MCP configuration
+
+Each definition may declare `mcp: { installer: { reader }, path, project?, key }`
+using the three built-in installers (`json-map`, `toml-table`, `opencode-json`).
+`gig mcp ls [cli] [--json]` inspects configured servers read-only (reporting
+env and header key names only, and stripping any embedded URL credentials per
+Constitution VII). `gig mcp install --by <tool> <name>` writes an entry carrying
+`_gig_owner: <tool>` inside its own JSON object or TOML table, refuses to
+clobber unmarked user-owned or other-tool servers of the same name (Constitution XI),
+accepts only `$NAME` references or boolean toggles (`0`, `1`, `true`, `false`)
+via `--env`, and records registrations in `mcp.d/<tool>.yaml`. `gig mcp rm`
+removes only entries carrying `_gig_owner == <tool>`. `gig mcp status` checks
+installed CLIs for `current`, `stale`, `dangling`, and `missing` entries, and
+`gig doctor` emits a non-fatal `mcp:<cli>` row per installed CLI that holds
+marked MCP entries.
+
+| CLI | Installer | User config path | Project path | Key path |
+|---|---|---|---|---|
+| `agy` | `json-map` | `~/.gemini/config/mcp_config.json` | — | `mcpServers` |
+| `claude` | `json-map` | `${CLAUDE_CONFIG_DIR:-~}/.claude.json` | `.mcp.json` | `mcpServers` |
+| `codex` | `toml-table` | `${CODEX_HOME:-~/.codex}/config.toml` | `.codex/config.toml` | `mcp_servers` |
+| `copilot` | `json-map` | `${COPILOT_HOME:-~/.copilot}/mcp-config.json` | `.mcp.json` | `mcpServers` |
+| `kimi` | `json-map` | `${KIMI_CODE_HOME:-~/.kimi-code}/mcp.json` | `.mcp.json` | `mcpServers` |
+| `opencode` | `opencode-json` | `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json` | `opencode.json` | `mcp.servers` |
+| `pi` | `json-map` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json` | `.pi/mcp.json` | `mcpServers` |
