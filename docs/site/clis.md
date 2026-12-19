@@ -98,3 +98,26 @@ active roster.
 | `kimi` | Kimi Code CLI (`kimi`) | `KIMI_CODE_HOME` / `~/.kimi-code` | `${KIMI_CODE_HOME:-~/.kimi-code}/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | `—` / `.claude/commands` | env (`KIMI_API_KEY`, `MOONSHOT_API_KEY`), file (`credentials.json`, `config.toml`) · `kimi login` |
 | `opencode` | OpenCode (`opencode`) | `OPENCODE_CONFIG_DIR` / `~/.config/opencode` | `${XDG_CONFIG_HOME:-~/.config}/opencode/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | `${XDG_CONFIG_HOME:-~/.config}/opencode/commands` / `.opencode/commands` | env (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`), file (`auth.json`, `openrouter.key`), argv (`opencode auth list`) · `opencode auth login` |
 | `pi` | pi (`pi`) | `PI_CODING_AGENT_DIR` / `~/.pi/agent` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/AGENTS.md`, `CLAUDE.md` / `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/prompts` / `.pi/prompts` | env (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS`, `OPENROUTER_API_KEY`), file (`${PI_CODING_AGENT_DIR:-~/.pi/agent}/auth.json`) · `pi auth login` |
+
+## Install and upgrade
+
+Each definition may declare `install: { methods, acp_adapter? }` using the closed
+package-manager vocabulary (`brew`, `npm`, `uv`, `bun`, `pip`, `cargo`, `script`,
+`binary`). `gig clis install <cli>` and `gig clis upgrade <cli>` accept
+`--method <mgr>` (auto-selecting the first available method on `PATH` or via
+`check` probe when omitted), `--acp` (to install or upgrade a separate ACP
+adapter where declared), `--dry-run`, and `--json`, executing the declared
+package-manager argv directly without a shell and propagating its exit code.
+`gig doctor` appends `; run gig clis install <cli>` on missing CLIs and
+`; run gig clis upgrade <cli>` on installed CLIs older than `verified` when
+matching methods are declared.
+
+| CLI | CLI methods (priority order) | ACP adapter (`--acp`) |
+|---|---|---|
+| `agy` | `brew` (`--cask antigravity-cli`) | *(native ACP)* |
+| `claude` | `brew` (`--cask claude-code`), `npm` (`@anthropic-ai/claude-code`) | `claude-agent-acp` via `npm` (`@agentclientprotocol/claude-agent-acp`) |
+| `codex` | `brew` (`--cask codex`), `npm` (`@openai/codex`) | `codex-acp` via `brew` (`codex-acp`), `npm` (`@agentclientprotocol/codex-acp`) |
+| `copilot` | `brew` (`--cask copilot-cli`), `npm` (`@github/copilot`) | *(native ACP)* |
+| `kimi` | `brew` (`kimi-code`), `npm` (`@moonshot-ai/kimi-code`) | *(native ACP)* |
+| `opencode` | `brew` (`opencode`), `npm` (`opencode-ai`) | *(native ACP)* |
+| `pi` | `brew` (`pi-coding-agent`), `npm` (`@earendil-works/pi-coding-agent`) | `pi-acp` via `npm` (`pi-acp`) |
