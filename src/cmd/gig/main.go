@@ -228,7 +228,8 @@ var valueFlags = map[string]bool{
 	"--" + cliFlag: true, "-" + cliShort: true,
 	"--" + modelFlag: true, "-" + modelShort: true,
 	"--" + effortFlag: true, "-" + effortShort: true,
-	"--" + presetFlag: true, "-" + presetShort: true,
+	"--" + approvalFlag: true,
+	"--" + presetFlag:   true, "-" + presetShort: true,
 	"--" + resumeFlag: true,
 	"--" + forkFlag:   true,
 }

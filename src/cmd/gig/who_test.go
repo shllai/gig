@@ -472,7 +472,7 @@ func TestWho_HumanLayoutSourcesAndQuoting(t *testing.T) {
 	if !regexp.MustCompile(`(?m)^model {2,}my model {2,}--model$`).MatchString(r.stdout) {
 		t.Errorf("model line missing or wrong source:\n%s", r.stdout)
 	}
-	if !regexp.MustCompile(`(?m)^start {4}claude .* --model 'my model' `).MatchString(r.stdout) {
+	if !regexp.MustCompile(`(?m)^start {6}claude .* --model 'my model' `).MatchString(r.stdout) {
 		t.Errorf("start line must shell-quote 'my model':\n%s", r.stdout)
 	}
 	if !regexp.MustCompile(`(?m)^effort {2,}medium {2,}cli claude$`).MatchString(r.stdout) {
