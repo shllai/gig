@@ -28,7 +28,7 @@ func TestEventsPi_LsReportsTheInstallerAndMoments(t *testing.T) {
 	for _, m := range rows[0]["moments"].([]any) {
 		moments = append(moments, m.(string))
 	}
-	if want := []string{"session_start", "turn_start", "tool_start", "tool_end", "waiting", "idle", "session_end"}; !reflect.DeepEqual(moments, want) {
+	if want := []string{"session_start", "turn_start", "tool_start", "tool_end", "waiting", "idle", "session_end", "compact"}; !reflect.DeepEqual(moments, want) {
 		t.Errorf("moments = %v, want %v", moments, want)
 	}
 }
@@ -51,18 +51,20 @@ func TestEventsPi_MomentMap(t *testing.T) {
 	if err := json.Unmarshal(raw, &events); err != nil {
 		t.Fatalf("events: %v\n%s", err, raw)
 	}
-	want := map[string]string{
-		"session_start": "session_start", "turn_start": "agent_start",
-		"tool_start": "tool_execution_start", "tool_end": "tool_execution_end",
-		"waiting": "ui_prompt_start", "idle": "agent_settled", "session_end": "session_shutdown",
+	want := map[string][]string{
+		"session_start": {"session_start"}, "turn_start": {"agent_start"},
+		"tool_start": {"tool_execution_start"}, "tool_end": {"tool_execution_end"},
+		"waiting": {"ui_prompt_start"}, "idle": {"agent_settled"}, "session_end": {"session_shutdown"},
+		"compact": {"session_before_compact", "session_compact"},
 	}
-	got := map[string]string{}
+	got := map[string][]string{}
 	for moment, hooks := range events.Moments {
-		if len(hooks) != 1 || hooks[0].Matcher != "" {
-			t.Errorf("%s: hooks = %+v, want one event with no matcher", moment, hooks)
-			continue
+		for _, h := range hooks {
+			if h.Matcher != "" {
+				t.Errorf("%s: unexpected matcher %+v", moment, h)
+			}
+			got[moment] = append(got[moment], h.Event)
 		}
-		got[moment] = hooks[0].Event
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("moments = %v, want %v", got, want)

@@ -105,8 +105,8 @@ func TestEventsKimi_TwoBlocksForOneToolCollapse(t *testing.T) {
 		t.Fatalf("install exit = %d, want 0: %s", r.exit, r.stderr)
 	}
 	after := readFile(t, path)
-	if got := strings.Count(after, "gig-events:hexokit"); got != 9 {
-		t.Errorf("install left %d hexokit hooks, want 9:\n%s", got, after)
+	if got := strings.Count(after, "gig-events:hexokit"); got != 13 {
+		t.Errorf("install left %d hexokit hooks, want 13:\n%s", got, after)
 	}
 	if got := strings.Count(after, "# >>> gig events: hexokit >>>"); got != 1 {
 		t.Errorf("install left %d begin markers, want 1", got)

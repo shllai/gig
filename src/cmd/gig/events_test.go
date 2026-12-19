@@ -130,8 +130,8 @@ func TestEventsClaude_InstallIntoEmptyConfig(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", r.exit, r.stderr)
 	}
 	entries := nestedEntries(t, claudeSettings(f.home))
-	if len(entries) != 9 { // 7 moments, Notification twice, idle three times (2 Notifications + Stop + StopFailure)
-		t.Fatalf("entries = %d, want 9", len(entries))
+	if len(entries) != 13 { // 10 moments: 9 core + PreCompact, PostCompact, SubagentStart, SubagentStop
+		t.Fatalf("entries = %d, want 13", len(entries))
 	}
 	for _, e := range entries {
 		if !strings.HasPrefix(e["command"], "/bin/sh -c ") || !strings.HasSuffix(e["command"], " gig-events:hexokit") {

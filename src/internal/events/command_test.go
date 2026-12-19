@@ -164,3 +164,49 @@ func TestValidateArgv(t *testing.T) {
 		t.Errorf("valid argv refused: %v", err)
 	}
 }
+
+func TestBuildCommandWithEnv_SuppressesWhenSetAndRunsWhenUnset(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	script := filepath.Join(dir, "hook")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho ran >> \"$1\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := BuildCommandWithEnv([]string{script, marker}, "hexokit", "", "GIG_HOOKS_DISABLED")
+	if got := MarkedTool(cmd); got != "hexokit" {
+		t.Fatalf("MarkedTool = %q, want hexokit", got)
+	}
+
+	// Suppressed when GIG_HOOKS_DISABLED=1.
+	c1 := exec.Command("/bin/sh", "-c", cmd)
+	c1.Env = append(os.Environ(), "GIG_HOOKS_DISABLED=1")
+	if out, err := c1.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("disabled run: err=%v out=%q", err, out)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("hook executed even though GIG_HOOKS_DISABLED=1")
+	}
+
+	// Executed when GIG_HOOKS_DISABLED is empty or unset.
+	c2 := exec.Command("/bin/sh", "-c", cmd)
+	c2.Env = append(os.Environ(), "GIG_HOOKS_DISABLED=")
+	if out, err := c2.CombinedOutput(); err != nil || len(out) != 0 {
+		t.Fatalf("enabled run: err=%v out=%q", err, out)
+	}
+	if _, err := os.Stat(marker); err != nil {
+		t.Fatalf("hook did not execute when GIG_HOOKS_DISABLED was empty: %v", err)
+	}
+
+	// With reply: still prints reply and exits 0 even when suppressed.
+	replyCmd := BuildCommandWithEnv([]string{script, marker}, "hexokit", "{}", "GIG_HOOKS_DISABLED")
+	if got := MarkedTool(replyCmd); got != "hexokit" {
+		t.Fatalf("MarkedTool(replyCmd) = %q, want hexokit", got)
+	}
+	c3 := exec.Command("/bin/sh", "-c", replyCmd)
+	c3.Env = append(os.Environ(), "GIG_HOOKS_DISABLED=1")
+	out, err := c3.CombinedOutput()
+	if err != nil || string(out) != "{}\n" {
+		t.Fatalf("disabled reply run: err=%v out=%q, want {}\n", err, out)
+	}
+}

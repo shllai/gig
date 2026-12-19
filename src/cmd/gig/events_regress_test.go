@@ -565,8 +565,8 @@ func TestEventsClaude_TypeEditedHandlerIsStillOwned(t *testing.T) {
 		t.Fatalf("reinstall: %s", r.stderr)
 	}
 	entries := nestedEntries(t, path)
-	if len(gigCommands(entries, "hexokit")) != 9 {
-		t.Errorf("after a reinstall there are %d gig handlers, want 9 (no duplicate)", len(gigCommands(entries, "hexokit")))
+	if len(gigCommands(entries, "hexokit")) != 13 {
+		t.Errorf("after a reinstall there are %d gig handlers, want 13 (no duplicate)", len(gigCommands(entries, "hexokit")))
 	}
 	if s := runEnv(t, o, "events", "status"); s.exit != 0 {
 		t.Errorf("the reinstalled entries must be current, exit %d", s.exit)

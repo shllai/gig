@@ -1,6 +1,7 @@
 package clis
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -45,6 +46,8 @@ func TestEventsValidation(t *testing.T) {
 		{"bad path", "events:\n  installer: {reader: nested-json}\n  path: relative/path\n", "events.path"},
 		{"unknown payload key", "events:\n  installer: {reader: nested-json}\n  path: ~/.x\n  moments:\n    idle: [{event: Stop}]\n  payload: {bogus: 1}\n", "bogus"},
 		{"empty events", "events: {}\n", "at least one key"},
+		{"bad disable_env with dollar", "events:\n  installer: {reader: nested-json}\n  path: ~/.x\n  disable_env: $GIG_HOOKS_DISABLED\n  moments:\n    idle: [{event: Stop}]\n", "events.disable_env"},
+		{"bad disable_env starting digit", "events:\n  installer: {reader: nested-json}\n  path: ~/.x\n  disable_env: 1BAD\n  moments:\n    idle: [{event: Stop}]\n", "events.disable_env"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -219,5 +222,55 @@ events:
 	}
 	if def.Events.Payload.ChatField != "" || def.Events.Payload.IdleField != "" || len(def.Events.Payload.MidTurnSources) != 0 {
 		t.Errorf("payload = %+v; explicit empty child values must clear the parent's fields", def.Events.Payload)
+	}
+}
+
+func TestEventsExtendedMomentsAndDisableEnv(t *testing.T) {
+	s, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantMoments := map[string][]string{
+		"claude":   {MomentSessionStart, MomentTurnStart, MomentToolStart, MomentToolEnd, MomentWaiting, MomentIdle, MomentSessionEnd, MomentCompact, MomentSubagentStart, MomentSubagentEnd},
+		"codex":    {MomentSessionStart, MomentTurnStart, MomentToolStart, MomentToolEnd, MomentWaiting, MomentIdle, MomentSessionEnd, MomentCompact, MomentSubagentStart, MomentSubagentEnd},
+		"kimi":     {MomentSessionStart, MomentTurnStart, MomentToolStart, MomentToolEnd, MomentWaiting, MomentIdle, MomentSessionEnd, MomentCompact, MomentSubagentStart, MomentSubagentEnd},
+		"copilot":  {MomentSessionStart, MomentTurnStart, MomentToolStart, MomentToolEnd, MomentWaiting, MomentIdle, MomentSessionEnd, MomentCompact, MomentSubagentStart, MomentSubagentEnd},
+		"pi":       {MomentSessionStart, MomentTurnStart, MomentToolStart, MomentToolEnd, MomentWaiting, MomentIdle, MomentSessionEnd, MomentCompact},
+		"opencode": {MomentSessionStart, MomentTurnStart, MomentWaiting, MomentIdle, MomentCompact},
+		"agy":      {MomentSessionStart, MomentTurnStart, MomentToolStart, MomentToolEnd, MomentIdle},
+	}
+	for name, want := range wantMoments {
+		def, err := s.Lookup(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := def.SortedMoments(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: SortedMoments = %v, want %v", name, got, want)
+		}
+		if def.Events.DisableEnv != "GIG_HOOKS_DISABLED" {
+			t.Errorf("%s: DisableEnv = %q, want GIG_HOOKS_DISABLED", name, def.Events.DisableEnv)
+		}
+	}
+
+	// Child can inherit or clear disable_env via extends.
+	root := t.TempDir()
+	writeUser(t, root, "inh", "extends: claude\nstart: [a]\n")
+	writeUser(t, root, "clr", "extends: claude\nstart: [a]\nevents:\n  disable_env: \"\"\n")
+	writeUser(t, root, "ovr", "extends: claude\nstart: [a]\nevents:\n  disable_env: CUSTOM_DISABLE\n")
+	s2, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s2.Warnings) != 0 {
+		t.Fatalf("warnings = %v", s2.Warnings)
+	}
+	if d, _ := s2.Lookup("inh"); d.Events.DisableEnv != "GIG_HOOKS_DISABLED" {
+		t.Errorf("inh DisableEnv = %q", d.Events.DisableEnv)
+	}
+	if d, _ := s2.Lookup("clr"); d.Events.DisableEnv != "" {
+		t.Errorf("clr DisableEnv = %q, want empty", d.Events.DisableEnv)
+	}
+	if d, _ := s2.Lookup("ovr"); d.Events.DisableEnv != "CUSTOM_DISABLE" {
+		t.Errorf("ovr DisableEnv = %q", d.Events.DisableEnv)
 	}
 }

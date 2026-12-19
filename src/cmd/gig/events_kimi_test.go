@@ -74,8 +74,8 @@ func TestEventsKimi_RewrittenFileIsStillGigs(t *testing.T) {
 		t.Fatalf("re-install exit %d: %s", r.exit, r.stderr)
 	}
 	body := readFile(t, path)
-	if got := strings.Count(body, "gig-events:hexokit"); got != 9 {
-		t.Errorf("hexokit appears %d times after re-install, want 9:\n%s", got, body)
+	if got := strings.Count(body, "gig-events:hexokit"); got != 13 {
+		t.Errorf("hexokit appears %d times after re-install, want 13:\n%s", got, body)
 	}
 	if got := strings.Count(body, "# >>> gig events: hexokit >>>"); got != 1 {
 		t.Errorf("begin marker appears %d times, want 1", got)
@@ -90,8 +90,8 @@ func TestEventsKimi_RewrittenFileIsStillGigs(t *testing.T) {
 		t.Fatalf("rm exit %d: %s", r.exit, r.stderr)
 	}
 	m := eventsJSON(t, r)
-	if got := m["clis"].([]any)[0].(map[string]any)["removed"]; got != float64(9) {
-		t.Errorf("removed = %v, want 9", got)
+	if got := m["clis"].([]any)[0].(map[string]any)["removed"]; got != float64(13) {
+		t.Errorf("removed = %v, want 13", got)
 	}
 	body = readFile(t, path)
 	if strings.Contains(body, "gig-events:hexokit") {
