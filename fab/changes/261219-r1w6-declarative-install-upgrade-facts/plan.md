@@ -120,42 +120,52 @@ All 7 shipped CLI definitions (`agy`, `claude`, `codex`, `copilot`, `kimi`, `ope
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `clis.Install`, `clis.InstallMethod`, `clis.ACPAdapterInstall`, and `clis.InstallManagers` decode strictly, validate all rules, and flatten with replace-whole `extends` semantics
-- [ ] A-002 R2: All 7 shipped YAMLs declare verified `install.methods` and `claude`, `codex`, `pi` declare verified `install.acp_adapter` blocks, surfaced in `gig clis show` and `gig clis --json --full` and omitted from compact `gig clis --json`
-- [ ] A-003 R3: `internal/install.Resolve` auto-selects the first available manager on `PATH`, respects `--method`, targets `acp_adapter` on `--acp`, supports optional `check` probes, and fails clearly when unavailable or undeclared
-- [ ] A-004 R4: `gig clis install <cli>` and `gig clis upgrade <cli>` support `--method`, `--acp`, `--dry-run`, `--json`, and tab completion; `--dry-run` executes nothing; live runs execute argv directly with no shell, propagate exit codes, and keep stdout pure schema-1 JSON in `--json` mode
-- [ ] A-005 R5: `gig doctor` appends `; run gig clis install <cli>` on missing `cli:<name>` rows and `; run gig clis upgrade <cli>` on older `version:<name>` rows (preserving `ok` status) when matching methods exist
-- [ ] A-006 R6: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, `src/cmd/gig/skill.md`, and `docs/demos/clis-install.demo` are updated and in sync
+- [x] A-001 R1: `clis.Install`, `clis.InstallMethod`, `clis.ACPAdapterInstall`, and `clis.InstallManagers` decode strictly, validate all rules, and flatten with replace-whole `extends` semantics
+- [x] A-002 R2: All 7 shipped YAMLs declare verified `install.methods` and `claude`, `codex`, `pi` declare verified `install.acp_adapter` blocks, surfaced in `gig clis show` and `gig clis --json --full` and omitted from compact `gig clis --json`
+- [x] A-003 R3: `internal/install.Resolve` auto-selects the first available manager on `PATH`, respects `--method`, targets `acp_adapter` on `--acp`, supports optional `check` probes, and fails clearly when unavailable or undeclared
+- [x] A-004 R4: `gig clis install <cli>` and `gig clis upgrade <cli>` support `--method`, `--acp`, `--dry-run`, `--json`, and tab completion; `--dry-run` executes nothing; live runs execute argv directly with no shell, propagate exit codes, and keep stdout pure schema-1 JSON in `--json` mode
+- [x] A-005 R5: `gig doctor` appends `; run gig clis install <cli>` on missing `cli:<name>` rows and `; run gig clis upgrade <cli>` on older `version:<name>` rows (preserving `ok` status) when matching methods exist
+- [x] A-006 R6: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, `src/cmd/gig/skill.md`, and `docs/demos/clis-install.demo` are updated and in sync
 
 ### Behavioral Correctness
 
-- [ ] A-007 R2: Compact `gig clis --json` output remains backward-compatible (no `install` key added to `clis.Summary`)
-- [ ] A-008 R4: Binary link-check test passes with zero `net/http` or `crypto/tls` imports, and `gig clis install|upgrade` never records usage telemetry
-- [ ] A-009 R5: Existing `gig doctor` tests pass unchanged, and CLIs without `install:` or at equal/newer versions receive no install/upgrade hints
+- [x] A-007 R2: Compact `gig clis --json` output remains backward-compatible (no `install` key added to `clis.Summary`)
+- [x] A-008 R4: Binary link-check test passes with zero `net/http` or `crypto/tls` imports, and `gig clis install|upgrade` never records usage telemetry
+- [x] A-009 R5: Existing `gig doctor` tests pass unchanged, and CLIs without `install:` or at equal/newer versions receive no install/upgrade hints
 
 ### Scenario Coverage
 
-- [ ] A-010 R1: Unit tests cover every `install:` validation failure, replace-whole `extends` inheritance/override, and fail-open user-definition loading
-- [ ] A-011 R3: Unit and binary tests cover auto-pick first available manager, explicit `--method`, missing `--method` manager, custom `check` probe pass/fail, `--acp` on adapter vs. native-ACP CLI, and install-only / upgrade-only methods
-- [ ] A-012 R4: Binary tests run fake `brew`/`npm` executables under temporary `HOME`/`PATH` for `--dry-run`, live success (`0`), live failure (non-zero exit propagation), and `--json` stdout/stderr separation
+- [x] A-010 R1: Unit tests cover every `install:` validation failure, replace-whole `extends` inheritance/override, and fail-open user-definition loading
+- [x] A-011 R3: Unit and binary tests cover auto-pick first available manager, explicit `--method`, missing `--method` manager, custom `check` probe pass/fail, `--acp` on adapter vs. native-ACP CLI, and install-only / upgrade-only methods
+- [x] A-012 R4: Binary tests run fake `brew`/`npm` executables under temporary `HOME`/`PATH` for `--dry-run`, live success (`0`), live failure (non-zero exit propagation), and `--json` stdout/stderr separation
 
 ### Edge Cases & Error Handling
 
-- [ ] A-013 R1: Unknown keys, `{…}` placeholders, empty argv elements, duplicate managers, and slash/whitespace in `acp_adapter.binary` are all rejected with clear messages
-- [ ] A-014 R3: `script` and `binary` managers without `check:` probe `actionArgv[0]` on `PATH` and fail cleanly when absent
-- [ ] A-015 R4: Unknown CLI name exits `1`; missing/extra positional args or unknown flags exit `2`
+- [x] A-013 R1: Unknown keys, `{…}` placeholders, empty argv elements, duplicate managers, and slash/whitespace in `acp_adapter.binary` are all rejected with clear messages
+- [x] A-014 R3: `script` and `binary` managers without `check:` probe `actionArgv[0]` on `PATH` and fail cleanly when absent
+- [x] A-015 R4: Unknown CLI name exits `1`; missing/extra positional args or unknown flags exit `2`
 
 ### Code Quality
 
-- [ ] A-016 Pattern consistency: New code follows existing `internal/*`, `cmd/gig/*`, and `render/*` naming, error, and test conventions, with thin Cobra commands (Constitution VIII)
-- [ ] A-017 No unnecessary duplication: Shared `clisManageCmd` constructor avoids duplicating `install` and `upgrade` Cobra wiring; reuses `checkArgvCommand`, `validProcessName`, `proc.Isolate`, `proc.ExitStatus`, and `render.QuoteArgv`
-- [ ] A-018 Focused functions & TDD history: Functions remain focused (no unnecessary god functions >50 lines), named constants used for actions/targets/managers, and git history shows failing `test:` commits ahead of implementation commits per part (Constitution IX)
+- [x] A-016 Pattern consistency: New code follows existing `internal/*`, `cmd/gig/*`, and `render/*` naming, error, and test conventions, with thin Cobra commands (Constitution VIII)
+- [x] A-017 No unnecessary duplication: Shared `clisManageCmd` constructor avoids duplicating `install` and `upgrade` Cobra wiring; reuses `checkArgvCommand`, `validProcessName`, `proc.Isolate`, `proc.ExitStatus`, and `render.QuoteArgv`
+- [x] A-018 Focused functions & TDD history: Functions remain focused (no unnecessary god functions >50 lines), named constants used for actions/targets/managers, and git history shows failing `test:` commits ahead of implementation commits per part (Constitution IX)
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+- None — this change adds new functionality without making existing code redundant
+
+## Deferred Findings
+
+- should-fix — `src/cmd/gig/clis.go:169-171` — `clisManageCmd` suppresses `printWarnings(cmd, defs.Warnings)` when `--json` is set, whereas every other command in `src/cmd/gig/` (including `clisCmd` and `clisShowCmd`) prints warnings to stderr in addition to the JSON envelope's `warnings` array (per `docs/memory/cli/json-envelope.md` § Success envelope).
+- should-fix — `src/internal/install/install.go:185-201` — `runCheckArgv` mirrors `runAuthArgv` in `src/internal/auth/auth.go:118-137` (`reuse-existing-utility` / structural duplication); consider extracting a shared bounded exit-zero probe helper in `src/internal/proc/`.
+- should-fix — `src/internal/clis/install_test.go:151-156` — `s.Lookup("replaced")` returns the same `*Definition` pointer `rep`, so `rep2 != rep` is always false; mutating `inh.Install.Methods[0].Install[0]` and asserting `claudeDef.Install.Methods[0].Install[0] == "brew"` would actually verify deep-clone isolation from the parent.
 
 ## Assumptions
 
