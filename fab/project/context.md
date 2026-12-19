@@ -8,13 +8,13 @@ The first cut is built and released (`v0.2.0`, in the Homebrew tap and the `shll
 
 - **Lookup**: `gig who [role]` resolves a role to a CLI, model, effort and the start and run commands, with where each value came from.
 - **Launching**: `gig start [role]` replaces gig with the agent's interactive command; `gig run [role]` runs it headless on a prompt from stdin, and `--stream` emits uniform schema-1 NDJSON events (via `internal/acp` when `acp.argv[0]` is on `PATH`, or headless CLI fallback otherwise).
-- **Agent CLI definitions**: `gig clis`, `gig clis show`. Seven ship in the binary (`agy`, `claude`, `codex`, `copilot`, `kimi`, `opencode`, `pi`); user files add or replace them. Definitions also hold display `meta`, canonical `home`, `instructions`, `commands`, and non-secret `auth` readiness/login facts.
-- **Auth readiness**: `gig auth status [cli] [--json]` checks non-secret `env`, `os.Stat` file, and exit-code-only `argv` probes via `internal/auth` (never called on `who`/`start`/`run`), and `gig doctor` emits non-fatal `auth:<cli>` rows for installed active-roster CLIs.
+- **Agent CLI definitions**: `gig clis`, `gig clis show`. Seven ship in the binary (`agy`, `claude`, `codex`, `copilot`, `kimi`, `opencode`, `pi`); user files add or replace them. Definitions also hold display `meta`, canonical `home`, `instructions`, `commands`, non-secret `auth` readiness/login facts, and optional local non-secret `quota` facts.
+- **Auth readiness & local quota**: `gig auth status [cli] [--json]` checks non-secret `env`, `os.Stat` file, and exit-code-only `argv` probes via `internal/auth` (never called on `who`/`start`/`run`), and `gig doctor` emits non-fatal `auth:<cli>` rows for installed active-roster CLIs. `gig quota [cli] [--json]` reads strictly local non-secret quota snapshots (`codex` rollout `rate_limits` or user `quota.argv`) via `internal/quota` (never called on `who`/`start`/`run`).
 - **Presets**: every `gig preset` subcommand (`ls`, `show`, `use`, `cp`, `mv`, `rm`, `set`, `unset`, `put`). Six ship (`antigravity`, `claude`, `codex`, `claude-codex-kimi`, `opencode-muse`, `pi-gemini`).
 - **Roles**: five shipped (`session`, `orchestrator`, `worker`, `review`, `fast`), plus `gig role ls|add|rm` for the roles tools register.
 - **Context hooks**: `gig hook ls|add|rm`. A hook names the preset for where you are.
 - **Model discovery**: `gig models [cli]`, cached for 24 hours (including `discover: { reader: acp }` for `copilot` and `opencode`).
-- **Chats**: `gig chat path <cli>:<id>` and `gig chat ls` locate an agent CLI's conversations without reading them, and `gig chat stats <cli>:<id>` reports the latest turn's token use from numeric metadata only; `--resume`/`--fork` on `who` and `start` reopen or branch one.
+- **Chats**: `gig chat path <cli>:<id>` and `gig chat ls` locate an agent CLI's conversations without reading them, and `gig chat stats <cli>:<id>` reports the latest turn's token use plus cumulative session totals (turns, tokens, duration, native/offline estimated USD cost) from numeric metadata only; `--resume`/`--fork` on `who` and `start` reopen or branch one.
 - **MCP**: `gig mcp ls|status|install|rm` inspects MCP server configurations (redacting secret values) and safely manages `_gig_owner`-marked server entries across CLIs (`mcp.d/<tool>.yaml` records, `mcp:<cli>` doctor checks).
 - **Toolkit plumbing**: `gig skill`, `gig update`, `gig --version`, the hidden `help-dump`.
 
@@ -47,6 +47,7 @@ src/
     models/         # model discovery for `gig models`: per-CLI readers, merge with the definition, 24 h cache
     presets/        # presets: load, flatten, validate, write; the repo's gig.yaml; shipped/*.yaml
     proc/           # what the child-process runners share (exit status, process-group isolation)
+    quota/          # strictly local non-secret quota readers (codex rollout rate_limits, bounded argv)
     render/         # human (non-JSON) output
     resolve/        # the resolver: picks the preset, then the role's CLI, model and effort
     roles/          # the five shipped roles, the name rule, the roles.d registry

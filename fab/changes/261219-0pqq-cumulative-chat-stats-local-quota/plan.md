@@ -110,7 +110,7 @@ Each CLI stats parser (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `k
 
 ### Phase 3: Part 3 — Docs, Living Support Matrix, Skill Sync & Demo
 
-- [ ] T009 Update `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, run `just sync-skill` (`src/cmd/gig/skill.md`), update `fab/project/context.md`, add `docs/demos/chat-stats-quota.demo`, and verify `just test` passes cleanly <!-- R9 -->
+- [x] T009 Update `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, run `just sync-skill` (`src/cmd/gig/skill.md`), update `fab/project/context.md`, add `docs/demos/chat-stats-quota.demo`, and verify `just test` passes cleanly <!-- R9 -->
 
 ## Execution Order
 

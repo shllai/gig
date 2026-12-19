@@ -175,3 +175,26 @@ UTF-8-safe stdout chunks as `text` events and passing stderr through.
 | `kimi` | `["kimi", "acp"]` | `false` | `kimi` | CLI `run` (`transport: "cli"`) |
 | `opencode` | `["opencode", "acp"]` | `false` | `acp` | CLI `run` (`transport: "cli"`) |
 | `pi` | `["pi-acp"]` | `true` | `pi` | CLI `run` (`transport: "cli"`) |
+
+## Cumulative chat stats and local quota
+
+`gig chat stats <cli>:<id> [--json]` streams regular JSONL transcripts up to
+`128 MiB` line-by-line (falling back to a `2 MiB` tail without `session` for
+larger files), decoding only numeric token, cost, duration, model, effort, and
+timestamp fields (Constitution X). All 11 latest-turn top-level fields remain
+unchanged, and `session` adds cumulative `turns`, `input_tokens`,
+`output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `duration_ms`,
+`estimated_cost_usd` (rounded to 4 decimals), and `cost_source` (`"transcript"`
+when native transcript cost is recorded, `"family_table"` when estimated via
+gig's offline model-family pricing table, or `null` when any turn's model is
+unknown). Human output keeps line 1 unchanged and appends a compact
+`session  turns=…` summary line when `session` is present.
+
+Each definition may optionally declare `quota: { reader | argv }` for strictly
+local, non-secret quota and rate-limit snapshots (Constitution VII, zero
+`net/http` / `crypto/tls`, never invoked on `who`/`start`/`run`). `codex` ships
+with `quota: { reader: codex }`, which inspects the local rollout
+`payload.rate_limits` snapshots under `${CODEX_HOME:-~/.codex}/sessions/`. User
+definitions may configure `quota: { argv: [...] }` returning canonical
+`{windows, reset_at?, note?}` JSON (3 s timeout, process-group isolated, fail-open).
+`gig quota [cli] [--json]` renders these snapshots.
