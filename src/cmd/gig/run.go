@@ -10,6 +10,7 @@ import (
 
 func runCmd(complete completionFunc) *cobra.Command {
 	var req lookupRequest
+	var stream bool
 	cmd := &cobra.Command{
 		Use:   "run [role] [prompt] [-- args...]",
 		Short: "Run the agent that plays a role here on a prompt",
@@ -44,11 +45,18 @@ own failures, which happen before the agent starts: an agent that fails
 produces no gig error line and no envelope. gig forwards SIGINT, SIGTERM,
 SIGHUP and SIGQUIT to the agent and exits when it does.
 
+With --stream, gig emits flushed schema-1 NDJSON events on stdout (start,
+thought, text, tool_start, tool_end, usage, done, error). When the CLI declares
+acp.argv and its binary is on PATH, gig drives the turn over ACP (transport:
+"acp"); otherwise gig falls back transparently to the headless run command
+(transport: "cli").
+
 Exit codes: the agent's own (128 plus the signal number if a signal killed it);
 1 unknown preset or CLI, no headless form, a binary not on PATH, an unset env
 reference or no $HOME; 2 usage error.`,
 		Example: `  gig run fast "summarise the diff"
   echo "summarise the diff" | gig run fast
+  gig run worker --stream "summarise the diff"
   gig run review -p claude-codex-kimi < prompt.md
   gig run worker -c codex -- --skip-git-repo-check < prompt.md`,
 		Args:              cobra.ArbitraryArgs,
@@ -61,6 +69,26 @@ reference or no $HOME; 2 usage error.`,
 			out, _, err := req.resolve(cmd, role)
 			if err != nil {
 				return err
+			}
+			if stream {
+				cwd, cwdErr := os.Getwd()
+				if cwdErr != nil {
+					cwd = os.TempDir()
+				}
+				sl, err := launch.PrepareStream(out.Decision, extra, os.Environ(), cwd)
+				if err != nil {
+					return err
+				}
+				ping := startPing()
+				code, err := sl.Run(cmd.Context(), cmd.InOrStdin(), cmd.OutOrStdout(), cmd.ErrOrStderr(), version, prompt)
+				ping.wait()
+				if err != nil {
+					return err
+				}
+				if code != 0 {
+					return &exitCodeError{code}
+				}
+				return nil
 			}
 			l, err := launch.Prepare(out.Decision, launch.Run, extra, os.Environ())
 			if err != nil {
@@ -82,5 +110,6 @@ reference or no $HOME; 2 usage error.`,
 		},
 	}
 	req.addFlags(cmd, "launch", launchJSONUsage)
+	cmd.Flags().BoolVar(&stream, "stream", false, "emit structured schema-1 NDJSON events on stdout (ACP when available, CLI fallback otherwise)")
 	return cmd
 }

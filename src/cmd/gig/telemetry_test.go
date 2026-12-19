@@ -879,3 +879,41 @@ func TestTelemetry_SwitchPrepareNeverPingsAndExecPingsOnce(t *testing.T) {
 		}
 	})
 }
+
+func TestTelemetry_RunStreamRecordsUse(t *testing.T) {
+	binary := releaseBinary(t)
+	for _, tc := range []struct {
+		name string
+		cli  string
+		acp  bool
+	}{
+		{"cli-fallback", "claude", false},
+		{"acp", "opencode", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFake(t)
+			if tc.acp {
+				installFakeACP(t, f, tc.cli)
+			} else {
+				f.agent(tc.cli)
+			}
+			f.uploader()
+			noticeShownLongAgo(t, f.home)
+			proxy, attempts := tripwire(t)
+			o := f.opts(append(proxy, "PATH="+f.bin+string(os.PathListSeparator)+"/usr/bin:/bin")...)
+
+			r := startBinaryEnv(t, o, binary, "run", "fast", "-c", tc.cli, "--stream", "summarise").wait()
+			if r.exit != 0 {
+				t.Fatalf("exit %d, stderr=%q stdout=%q", r.exit, r.stderr, r.stdout)
+			}
+			f.wantUploaderStartedOnce("run --stream " + tc.name)
+			if n := attempts.Load(); n != 0 {
+				t.Errorf("opened %d connections", n)
+			}
+			use, _ := readRecordedUse(t, f.home)
+			if use == nil || use.Version != releaseVersion {
+				t.Errorf("recorded use = %+v, want version %s", use, releaseVersion)
+			}
+		})
+	}
+}

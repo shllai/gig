@@ -481,3 +481,52 @@ func TestResolve_Approval(t *testing.T) {
 		}
 	})
 }
+
+func TestResolve_CommandACP(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "clis", "noacp.yaml"), "description: no acp\nstart: [noacp]\n")
+	writeFile(t, filepath.Join(root, "clis", "customacp.yaml"), "description: custom acp\nstart: [custom]\nacp:\n  argv: [custom-acp, --stdio]\n  adapter: true\n  env:\n    EXTRA: $EXTRA_SRC\n")
+	d, err := clis.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ps := noPresets(t)
+
+	out, err := Resolve("worker", Flags{CLI: "opencode"}, d, ps, "/x/proj", Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Decision.Can.ACP {
+		t.Error("opencode Can.ACP = false, want true")
+	}
+	if want := []string{"opencode", "acp"}; !reflect.DeepEqual(out.Decision.Command.ACP, want) {
+		t.Errorf("opencode Command.ACP = %v, want %v", out.Decision.Command.ACP, want)
+	}
+
+	out, err = Resolve("worker", Flags{CLI: "claude"}, d, ps, "/x/proj", Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Decision.Can.ACP || !reflect.DeepEqual(out.Decision.Command.ACP, []string{"claude-agent-acp"}) {
+		t.Errorf("claude Can.ACP=%v Command.ACP=%v", out.Decision.Can.ACP, out.Decision.Command.ACP)
+	}
+
+	out, err = Resolve("worker", Flags{CLI: "noacp"}, d, ps, "/x/proj", Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Decision.Can.ACP || len(out.Decision.Command.ACP) != 0 {
+		t.Errorf("noacp Can.ACP=%v Command.ACP=%v, want false/empty", out.Decision.Can.ACP, out.Decision.Command.ACP)
+	}
+
+	out, err = Resolve("worker", Flags{CLI: "customacp"}, d, ps, "/x/proj", Deps{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.Decision.Can.ACP || !reflect.DeepEqual(out.Decision.Command.ACP, []string{"custom-acp", "--stdio"}) {
+		t.Errorf("customacp Can.ACP=%v Command.ACP=%v", out.Decision.Can.ACP, out.Decision.Command.ACP)
+	}
+	if out.Decision.ACPEnv["EXTRA"] != "$EXTRA_SRC" {
+		t.Errorf("customacp ACPEnv = %v, want EXTRA=$EXTRA_SRC", out.Decision.ACPEnv)
+	}
+}

@@ -46,8 +46,9 @@ type Approval struct {
 	Modes   map[string][]string `yaml:"modes" json:"modes"`
 }
 
-// Can describes what a CLI supports. Resume, Fork, Export, Import and Approval
-// are derived from chat.* and approval.* rather than written by a definition.
+// Can describes what a CLI supports. Resume, Fork, Export, Import, Approval
+// and ACP are derived from chat.*, approval.* and acp.* rather than written
+// by a definition.
 type Can struct {
 	Run      bool     `yaml:"run" json:"run"`
 	Effort   []string `yaml:"effort,omitempty" json:"effort,omitempty"`
@@ -56,6 +57,7 @@ type Can struct {
 	Fork     bool     `yaml:"fork" json:"fork"`
 	Export   bool     `yaml:"export" json:"export"`
 	Import   bool     `yaml:"import" json:"import"`
+	ACP      bool     `yaml:"acp" json:"acp"`
 	Native   bool     `yaml:"native" json:"native"`
 }
 
@@ -314,6 +316,7 @@ type Definition struct {
 	Chat         *Chat     // nil when the definition carries no chat facts
 	Events       *Events   // nil when the definition carries no lifecycle events
 	MCP          *MCP      // nil when the definition carries no MCP config facts
+	ACP          *ACP      // nil when the definition carries no ACP stdio facts
 	Auth         *Auth     // nil when the definition carries no auth facts
 	Install      *Install  // nil when the definition declares no install/upgrade methods
 	StartPrompt  string    // "", "argument" or "flag:<name>"
@@ -407,6 +410,7 @@ type Full struct {
 	Chat         *Chat                `json:"chat,omitempty"`
 	Events       *Events              `json:"events,omitempty"`
 	MCP          *MCP                 `json:"mcp,omitempty"`
+	ACP          *ACP                 `json:"acp,omitempty"`
 	Auth         *Auth                `json:"auth,omitempty"`
 	Install      *Install             `json:"install,omitempty"`
 	StartPrompt  string               `json:"start_prompt,omitempty"`
@@ -423,7 +427,7 @@ func (d *Definition) Full() Full {
 		Start: d.Start, Run: d.Run, Approval: d.Approval, Prompt: d.Prompt,
 		Roles: d.Roles, Can: d.Can, Env: d.Env, SkillPrefix: d.SkillPrefix,
 		Discover: d.Discover, Process: d.Process, Skills: d.Skills, Screen: d.Screen,
-		Chat: d.Chat, Events: d.Events, MCP: d.MCP, Auth: d.Auth, Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
+		Chat: d.Chat, Events: d.Events, MCP: d.MCP, ACP: d.ACP, Auth: d.Auth, Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
 	}
 }
 
@@ -451,6 +455,7 @@ type YAMLView struct {
 	Chat         *Chat                `yaml:"chat,omitempty"`
 	Events       *Events              `yaml:"events,omitempty"`
 	MCP          *MCP                 `yaml:"mcp,omitempty"`
+	ACP          *ACP                 `yaml:"acp,omitempty"`
 	Auth         *Auth                `yaml:"auth,omitempty"`
 	Install      *Install             `yaml:"install,omitempty"`
 	StartPrompt  string               `yaml:"start_prompt,omitempty"`
@@ -465,7 +470,7 @@ func (d *Definition) YAMLView() YAMLView {
 		Start: d.Start, Run: d.Run, Approval: d.Approval,
 		Prompt: d.Prompt, Roles: d.Roles, Can: d.Can, Env: d.Env,
 		SkillPrefix: d.SkillPrefix, Discover: d.Discover, Process: d.Process,
-		Skills: d.Skills, Screen: d.Screen, Chat: d.Chat, Events: d.Events, MCP: d.MCP, Auth: d.Auth,
+		Skills: d.Skills, Screen: d.Screen, Chat: d.Chat, Events: d.Events, MCP: d.MCP, ACP: d.ACP, Auth: d.Auth,
 		Install: d.Install, StartPrompt: d.StartPrompt, Verified: d.Verified,
 	}
 }

@@ -70,7 +70,14 @@ func flatten(name string, entries map[string]*entry) (*Definition, error) {
 	if can.Import != nil && *can.Import != imp {
 		return nil, errors.New("can.import disagrees with chat (chat.import decides it)")
 	}
-	d.Can = Can{Effort: can.Effort, Approval: approvalCap, Resume: resume, Fork: fork, Export: export, Import: imp, Native: deref(can.Native, false)}
+	acpCap := d.ACP != nil && len(d.ACP.Argv) > 0
+	if can.ACP != nil && *can.ACP != acpCap {
+		return nil, errors.New("can.acp disagrees with acp (acp.argv decides it)")
+	}
+	if d.Discover != nil && d.Discover.Reader == ReaderACP && !acpCap {
+		return nil, errors.New(`discover.reader "acp" requires acp.argv`)
+	}
+	d.Can = Can{Effort: can.Effort, Approval: approvalCap, Resume: resume, Fork: fork, Export: export, Import: imp, ACP: acpCap, Native: deref(can.Native, false)}
 	// Without a headless form there is nothing to run, whatever the file says.
 	d.Can.Run = len(d.Run) > 0 && deref(can.Run, true)
 	d.Process = processDefaults(d.Process)
@@ -256,6 +263,9 @@ func overlay(d *Definition, can *rawCan, r raw) {
 	if r.MCP != nil { // absent inherits; present replaces whole
 		d.MCP = cloneMCP(r.MCP)
 	}
+	if r.ACP != nil { // absent inherits; present replaces whole
+		d.ACP = cloneACP(r.ACP)
+	}
 	// Lists share one rule: absent (nil) inherits, present, even empty, replaces.
 	if r.Start != nil {
 		d.Start = r.Start
@@ -356,6 +366,9 @@ func overlay(d *Definition, can *rawCan, r raw) {
 	}
 	if r.Can.Import != nil {
 		can.Import = r.Can.Import
+	}
+	if r.Can.ACP != nil {
+		can.ACP = r.Can.ACP
 	}
 	if r.Can.Native != nil {
 		can.Native = r.Can.Native

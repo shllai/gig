@@ -7,14 +7,9 @@ People and tools such as `fab` and `hexokit` use the same commands. Generate she
 
 - `gig who [role] [-p P] [-c C] [-m M] [-e E] [--approval bypass|ask|plan] [--json]` —
   the decision for a role (default `session`). Flags are one-launch, never saved; `--approval` defaults to the CLI's `approval.default` (`bypass` for all 7 shipped CLIs) and exits 1 if the CLI does not declare the requested mode.
-- Use `gig who --all [--preset P] [--json]` for the roster, with shipped roles first
-  and registered roles by name. Bare `gig` opens an interactive menu on a terminal.
-- `gig start [role]` starts the agent; `--resume`/`--fork <cli>:<id>` reopen or branch a chat. `gig run [role] [prompt]`
-  takes a prompt argument or stdin. Both take lookup flags (including `--approval`) and `[-- args…]`; `gig <role>` is `gig start <role>`, and `gig <alias>` starts the alias's role. Commands win. `gig switch <source>` moves a live `<cli>:<id>`, export ID, dir or `.tar.gz` across CLIs/presets/`--cwd` (`--mode auto|native|canonical|prompt`, `--summary F|-`, `--redact`, `--prepare [--json]` without exec/telemetry).
-- `gig clis` lists CLI definitions; `--json --full` returns every fact about each CLI. `INSTALLED` checks the
-  session executable; `gig clis show <name>` prints the flattened definition. `gig clis install|upgrade <cli> [--method M] [--acp] [--dry-run] [--json]`
-  resolves and runs the CLI's (or its separate ACP adapter's) declared package-manager command directly without a shell, propagating the subprocess exit code. `gig auth status [cli] [--json]` reports
-  non-secret auth readiness (`ready`, `unauthenticated`, `not_installed`, `unknown`) and login commands without reading credentials or echoing output. `gig skills dirs [cli] [--json]` says where skills load.
+- `gig who --all [--preset P] [--json]` lists the roster (shipped roles first, then registered). Bare `gig` opens an interactive menu on a terminal.
+- `gig start [role]` starts the agent (`--resume`/`--fork <cli>:<id>` reopen/branch a chat); `gig run [role] [prompt] [--stream]` takes a prompt arg or stdin (`--stream` emits schema-1 NDJSON via ACP when `acp.argv[0]` is on `PATH` or headless CLI fallback). Both take lookup flags (including `--approval`) and `[-- args…]`; `gig <role>` is `gig start <role>`, and `gig <alias>` starts the alias's role. Commands win. `gig switch <source>` moves a live `<cli>:<id>`, export ID, dir or `.tar.gz` across CLIs/presets/`--cwd` (`--mode auto|native|canonical|prompt`, `--summary F|-`, `--redact`, `--prepare [--json]` without exec/telemetry).
+- `gig clis` lists CLI definitions (`INSTALLED` checks the session executable; `--json --full` returns every fact); `gig clis show <name>` prints the flattened definition. `gig clis install|upgrade <cli> [--method M] [--acp] [--dry-run] [--json]` runs the CLI's (or ACP adapter's) declared package-manager command directly. `gig auth status [cli] [--json]` reports non-secret readiness (`ready`, `unauthenticated`, `not_installed`, `unknown`) and login commands. `gig skills dirs [cli] [--json]` says where skills load.
 - `gig doctor [--json]` checks the local setup, runs each installed CLI's version command (never an agent session)
   against its `verified` (appending `gig clis install`/`upgrade` hints when methods exist), reports `events:<cli>`, `mcp:<cli>`, and non-fatal `auth:<cli>` rows for installed active-roster CLIs, and shows how gig picked the session preset. Exit 1 if any check fails, 0 otherwise.
 - `gig preset ls|show|use|put|set|unset|mv|rm|cp` manages presets. `use <name>` and `use --clear` set the
@@ -78,7 +73,7 @@ role name or gig command name is refused (exit 1). Unreadable files warn and are
 ## Model discovery
 
 A definition's `discover:` key says how a CLI's models are found: `{reader:
-claude|codex|kimi}` (its settings, or `codex debug models`) or `{argv: [cmd,
+acp|agy|claude|codex|kimi|pi}` (`acp` runs a stateless `initialize` + `session/new` probe against `acp.argv` with a 10 s timeout, used by `copilot` and `opencode`; `claude` reads settings; `codex` runs `codex debug models`) or `{argv: [cmd,
 args…]}` (no shell or placeholders, 3 s limit, prints a JSON array of `{id,
 label?, efforts?, default?}`); `extends` inherits it, `{}` switches it off.
 `gig models` caches each answer 24 h in `$XDG_STATE_HOME/gig/models/` (absolute
@@ -91,8 +86,10 @@ Exit 0 if any CLI answered (always with `--cached` for known CLIs), else 1. `who
 
 `gig who --json` prints `{"schema": 1, "result", "sources", "warnings"}`.
 `result`: `role`, `registered`, `preset`, `cli`, `model`, `effort`, `approval` (when declared), `command`
-(`start` and `run` argv arrays, `run` absent without a headless form; `prompt`),
-`env` (`$NAME` references or boolean toggles `"0"`/`"1"`/`"true"`/`"false"`, never arbitrary values), `can` (`run`, `effort`, `approval`, `resume`, `fork`, `export`, `import`, `native`), `skill_prefix`, and `chat`/`start_prompt` when set.
+(`start`, `run`, and `acp` argv arrays — `run` absent without a headless form, `acp` absent when `can.acp` is false; `prompt`),
+`env` (`$NAME` references or boolean toggles `"0"`/`"1"`/`"true"`/`"false"`, never arbitrary values), `can` (`run`, `effort`, `approval`, `resume`, `fork`, `export`, `import`, `acp`, `native`), `skill_prefix`, and `chat`/`start_prompt` when set.
+
+- `gig run [role] --stream` emits schema-1 NDJSON: `start` (`cli`, `role`, `model?`, `effort?`, `transport: acp|cli`, `session_id?`), `thought`/`text` (`text`), `tool_start` (`id`, `name`, `title?`), `tool_end` (`id`, `name`, `status: ok|error`), `usage` (`input_tokens?`, `output_tokens?`, `capacity_tokens?`), `error` (`message`), `done` (`exit_code`, `stop_reason?`).
 
 - `gig who --all --json` puts the `who` results in a `result` array with `sources`
   inside each entry. It omits top-level `sources` and lists each warning once.
@@ -143,7 +140,7 @@ An `env` reference error names the variable.
 
 - `~/.config/gig/clis/<name>.yaml` adds a CLI or replaces a shipped one (`agy`,
   `claude`, `codex`, `copilot`, `kimi`, `opencode`, `pi`); `start`/`run` take `{model}`, `{effort}`, `{dir}`,
-  `{role}`, and standalone `{approval}` (an empty `{model}`/`{effort}` drops its argument and the bare flag before it; empty `{approval}` drops only itself); definitions also carry `approval`, `meta`, `home`, `instructions`, `commands`, `auth`, `install`, `mcp`, `chat` and `start_prompt`.
+  `{role}`, and standalone `{approval}` (an empty `{model}`/`{effort}` drops its argument and the bare flag before it; empty `{approval}` drops only itself); definitions also carry `approval`, `meta`, `home`, `instructions`, `commands`, `auth`, `install`, `mcp`, `acp`, `chat` and `start_prompt`.
 - The config root is always `$HOME/.config/gig/` (`$XDG_CONFIG_HOME` ignored; no
   preference read from env; only the model cache and chat exports honor `$XDG_STATE_HOME`). Don't
   read its files: use `gig preset`, `gig who`.

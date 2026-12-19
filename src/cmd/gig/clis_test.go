@@ -1122,8 +1122,16 @@ func TestClisShow_DiscoverInHumanYAML(t *testing.T) {
 	if r := runEnv(t, opts{}, "clis", "show", "agy"); r.exit != 0 || !strings.Contains(r.stdout, "reader: agy") {
 		t.Errorf("agy: exit %d, want a discover: reader: agy entry:\n%s", r.exit, r.stdout)
 	}
-	if r := runEnv(t, opts{}, "clis", "show", "copilot"); strings.Contains(r.stdout, "discover") {
-		t.Errorf("copilot has no discovery but the output mentions it:\n%s", r.stdout)
+	if r := runEnv(t, opts{}, "clis", "show", "copilot"); r.exit != 0 || !strings.Contains(r.stdout, "reader: acp") {
+		t.Errorf("copilot: exit %d, want a discover: reader: acp entry:\n%s", r.exit, r.stdout)
+	}
+	if r := runEnv(t, opts{}, "clis", "show", "opencode"); r.exit != 0 || !strings.Contains(r.stdout, "reader: acp") {
+		t.Errorf("opencode: exit %d, want a discover: reader: acp entry:\n%s", r.exit, r.stdout)
+	}
+	home := t.TempDir()
+	writeCLI(t, home, "plain", "description: none\nstart: [plain]\n")
+	if r := runEnv(t, opts{home: home}, "clis", "show", "plain"); strings.Contains(r.stdout, "discover") {
+		t.Errorf("plain has no discovery but the output mentions it:\n%s", r.stdout)
 	}
 }
 
@@ -1382,5 +1390,74 @@ func TestClis_InvalidStaticFactsFailOpen(t *testing.T) {
 	}
 	if !strings.Contains(r.stderr, path) || !strings.Contains(r.stderr, "home.default") {
 		t.Errorf("stderr = %q, want warning naming %s and home.default", r.stderr, path)
+	}
+}
+
+func TestClisShow_ACPFactsSurfacing(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		argv    []string
+		adapter bool
+	}{
+		{"agy", []string{"agy", "acp"}, false},
+		{"claude", []string{"claude-agent-acp"}, true},
+		{"codex", []string{"codex-acp"}, true},
+		{"copilot", []string{"copilot", "--acp"}, false},
+		{"kimi", []string{"kimi", "acp"}, false},
+		{"opencode", []string{"opencode", "acp"}, false},
+		{"pi", []string{"pi-acp"}, true},
+	} {
+		show := clisShowJSON(t, opts{}, tc.name)
+		if jsonEmpty(show["acp"]) {
+			t.Fatalf("%s: clis show --json lacks acp", tc.name)
+		}
+		var got struct {
+			Argv    []string `json:"argv"`
+			Adapter bool     `json:"adapter"`
+		}
+		if err := json.Unmarshal(show["acp"], &got); err != nil {
+			t.Fatalf("%s: unmarshal acp: %v", tc.name, err)
+		}
+		if !reflect.DeepEqual(got.Argv, tc.argv) || got.Adapter != tc.adapter {
+			t.Errorf("%s: acp = %+v, want argv=%v adapter=%v", tc.name, got, tc.argv, tc.adapter)
+		}
+		var can struct {
+			ACP bool `json:"acp"`
+		}
+		if err := json.Unmarshal(show["can"], &can); err != nil || !can.ACP {
+			t.Errorf("%s: can.acp = %v (%v), want true", tc.name, can.ACP, err)
+		}
+	}
+
+	human := runEnv(t, opts{}, "clis", "show", "claude")
+	if human.exit != 0 {
+		t.Fatalf("exit %d, stderr %q", human.exit, human.stderr)
+	}
+	for _, want := range []string{"acp:", "claude-agent-acp", "adapter: true"} {
+		if !strings.Contains(human.stdout, want) {
+			t.Errorf("clis show claude human output missing %q:\n%s", want, human.stdout)
+		}
+	}
+
+	full := fullJSON(t, opts{})
+	for _, row := range full.Result {
+		name := rowName(t, row)
+		if jsonEmpty(row["acp"]) {
+			t.Errorf("%s: --full row lacks acp", name)
+		}
+	}
+
+	compact := runEnv(t, opts{}, "clis", "--json")
+	if compact.exit != 0 {
+		t.Fatalf("clis --json: exit %d, stderr %q", compact.exit, compact.stderr)
+	}
+	var env clisEnvelope
+	if err := json.Unmarshal([]byte(compact.stdout), &env); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range env.Result {
+		if acpVal, ok := e.Can["acp"].(bool); !ok || !acpVal {
+			t.Errorf("%s: compact clis --json can.acp = %v, want true", e.Name, e.Can["acp"])
+		}
 	}
 }

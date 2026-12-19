@@ -1,0 +1,58 @@
+id: f6f9
+name: 261219-f6f9-acp-facts-discovery-stream-run
+created: 2026-12-19T19:14:34Z
+created_by: sahil-noon
+change_type: feat
+issues: []
+progress:
+    intake: done
+    apply: done
+    review: done
+    hydrate: done
+    ship: done
+    review-pr: pending
+plan:
+    generated: true
+    task_count: 9
+    acceptance_count: 24
+    acceptance_completed: 24
+confidence:
+    certain: 8
+    confident: 0
+    tentative: 0
+    unresolved: 0
+    score: 5.0
+    fuzzy: true
+    dimensions:
+        signal: 87.5
+        reversibility: 90.6
+        competence: 91.9
+        disambiguation: 88.1
+stage_metrics:
+    intake: {started_at: "2026-12-19T19:14:34Z", driver: fab-new, iterations: 1, completed_at: "2026-12-19T19:22:02Z", first_started_at: "2026-12-19T19:14:34Z", active_s: 180}
+    apply: {started_at: "2026-12-19T19:56:48Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-19T20:01:38Z", first_started_at: "2026-12-19T19:22:02Z", active_s: 1850}
+    review: {started_at: "2026-12-19T20:01:38Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-19T20:05:38Z", first_started_at: "2026-12-19T19:48:02Z", active_s: 766}
+    hydrate: {started_at: "2026-12-19T20:05:38Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:08:34Z", first_started_at: "2026-12-19T20:05:38Z", active_s: 176}
+    ship: {started_at: "2026-12-19T20:08:34Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:09:57Z", first_started_at: "2026-12-19T20:08:34Z", active_s: 83}
+prs:
+    - https://github.com/shllai/gig/pull/75
+base_branch: main
+change_type_source: explicit
+true_impact:
+    added: 4579
+    deleted: 118
+    net: 4461
+    excluding:
+        added: 3689
+        deleted: 63
+        net: 3626
+    tests:
+        added: 1948
+        deleted: 26
+        net: 1922
+    computed_at: "2026-12-19T20:09:57Z"
+    computed_at_stage: ship
+summary: 'Add acp: facts, stateless internal/acp stdio client, discover: { reader: acp } (copilot, opencode), and gig run --stream NDJSON'
+# base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
+# true_impact: lazily created on first stage-finish that computes it (no placeholder here).
+last_updated: 2026-12-19T20:09:57Z

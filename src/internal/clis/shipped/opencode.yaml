@@ -47,6 +47,7 @@ chat:
   export: { reader: opencode }
   resume: ["--session", "{id}"]
 start_prompt: "flag:--prompt"
+discover: { reader: acp }
 verified: "2.5.1"
 # Events: OpenCode 2.4.4 has no declarative command hooks; gig writes a plugin
 # (export default { id, setup(ctx) }) that subscribes with ctx.event.subscribe.
@@ -82,3 +83,5 @@ mcp:
   path: "${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json"
   project: "opencode.json"
   key: "mcp.servers"
+acp:
+  argv: ["opencode", "acp"]

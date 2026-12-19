@@ -7,13 +7,13 @@
 The first cut is built and released (`v0.2.0`, in the Homebrew tap and the `shll` roster). It ships:
 
 - **Lookup**: `gig who [role]` resolves a role to a CLI, model, effort and the start and run commands, with where each value came from.
-- **Launching**: `gig start [role]` replaces gig with the agent's interactive command; `gig run [role]` runs it headless on a prompt from stdin.
+- **Launching**: `gig start [role]` replaces gig with the agent's interactive command; `gig run [role]` runs it headless on a prompt from stdin, and `--stream` emits uniform schema-1 NDJSON events (via `internal/acp` when `acp.argv[0]` is on `PATH`, or headless CLI fallback otherwise).
 - **Agent CLI definitions**: `gig clis`, `gig clis show`. Seven ship in the binary (`agy`, `claude`, `codex`, `copilot`, `kimi`, `opencode`, `pi`); user files add or replace them. Definitions also hold display `meta`, canonical `home`, `instructions`, `commands`, and non-secret `auth` readiness/login facts.
 - **Auth readiness**: `gig auth status [cli] [--json]` checks non-secret `env`, `os.Stat` file, and exit-code-only `argv` probes via `internal/auth` (never called on `who`/`start`/`run`), and `gig doctor` emits non-fatal `auth:<cli>` rows for installed active-roster CLIs.
 - **Presets**: every `gig preset` subcommand (`ls`, `show`, `use`, `cp`, `mv`, `rm`, `set`, `unset`, `put`). Six ship (`antigravity`, `claude`, `codex`, `claude-codex-kimi`, `opencode-muse`, `pi-gemini`).
 - **Roles**: five shipped (`session`, `orchestrator`, `worker`, `review`, `fast`), plus `gig role ls|add|rm` for the roles tools register.
 - **Context hooks**: `gig hook ls|add|rm`. A hook names the preset for where you are.
-- **Model discovery**: `gig models [cli]`, cached for 24 hours.
+- **Model discovery**: `gig models [cli]`, cached for 24 hours (including `discover: { reader: acp }` for `copilot` and `opencode`).
 - **Chats**: `gig chat path <cli>:<id>` and `gig chat ls` locate an agent CLI's conversations without reading them, and `gig chat stats <cli>:<id>` reports the latest turn's token use from numeric metadata only; `--resume`/`--fork` on `who` and `start` reopen or branch one.
 - **MCP**: `gig mcp ls|status|install|rm` inspects MCP server configurations (redacting secret values) and safely manages `_gig_owner`-marked server entries across CLIs (`mcp.d/<tool>.yaml` records, `mcp:<cli>` doctor checks).
 - **Toolkit plumbing**: `gig skill`, `gig update`, `gig --version`, the hidden `help-dump`.
@@ -35,6 +35,7 @@ src/
   cmd/gig/          # main.go + one file per command; lookup.go is the path who, start and run share;
                     # skill.md is an embedded copy
   internal/
+    acp/            # stateless ACP v1 stdio JSON-RPC 2.0 client and schema-1 NDJSON StreamWriter
     auth/           # non-secret auth readiness checker (env -> os.Stat -> 3s isolated io.Discard argv)
     chats/          # locate and list an agent CLI's chats: per-CLI readers, live detection, the OpenCode export
     clis/           # agent CLI definitions: load, validate, flatten `extends`, substitute placeholders; shipped/*.yaml

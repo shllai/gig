@@ -38,20 +38,29 @@ func (l *Launch) Exec() error {
 // connects it directly to the child. The argument and flag: modes read all of
 // stdin first and trim trailing newlines before passing it in the arguments.
 func (l *Launch) Run(stdin io.Reader, stdout, stderr io.Writer) (int, error) {
-	if l.Prompt == nil && stderr != nil && isTerminal(stdin) {
+	argv, childIn, promptFeed, err := l.prepareChildPrompt(stdin, stderr, l.Prompt)
+	if err != nil {
+		return 0, err
+	}
+	cmd := &exec.Cmd{Path: l.Path, Args: argv, Env: l.Env, Stdin: childIn, Stdout: stdout, Stderr: stderr}
+	return runAgent(cmd, promptFeed, nil)
+}
+
+func (l *Launch) prepareChildPrompt(stdin io.Reader, stderr io.Writer, promptArg *string) (argv []string, childIn io.Reader, promptFeed *string, err error) {
+	if promptArg == nil && stderr != nil && isTerminal(stdin) {
 		fmt.Fprintln(stderr, stdinHint)
 	}
-	argv := l.Argv
-	childIn := stdin
-	promptFeed := l.Prompt
+	argv = l.Argv
+	childIn = stdin
+	promptFeed = promptArg
 	if l.readsPrompt {
 		var prompt string
-		if l.Prompt != nil {
-			prompt = *l.Prompt
+		if promptArg != nil {
+			prompt = *promptArg
 		} else {
-			data, err := io.ReadAll(stdin)
-			if err != nil {
-				return 0, fmt.Errorf("cannot read the prompt from stdin: %w", err)
+			data, readErr := io.ReadAll(stdin)
+			if readErr != nil {
+				return nil, nil, nil, fmt.Errorf("cannot read the prompt from stdin: %w", readErr)
 			}
 			prompt = TrimPromptNewlines(string(data))
 		}
@@ -59,11 +68,10 @@ func (l *Launch) Run(stdin io.Reader, stdout, stderr io.Writer) (int, error) {
 		childIn = nil
 		promptFeed = nil
 	}
-	cmd := &exec.Cmd{Path: l.Path, Args: argv, Env: l.Env, Stdin: childIn, Stdout: stdout, Stderr: stderr}
-	return runAgent(cmd, promptFeed)
+	return argv, childIn, promptFeed, nil
 }
 
-func runAgent(cmd *exec.Cmd, prompt *string) (int, error) {
+func runAgent(cmd *exec.Cmd, prompt *string, onStart func()) (int, error) {
 	var reader, writer *os.File
 	if prompt != nil {
 		var err error
@@ -83,6 +91,9 @@ func runAgent(cmd *exec.Cmd, prompt *string) (int, error) {
 	defer signal.Stop(signals)
 	if err := cmd.Start(); err != nil {
 		return 0, fmt.Errorf("cannot start %q: %w", cmd.Args[0], err)
+	}
+	if onStart != nil {
+		onStart()
 	}
 	done := make(chan struct{})
 	go forward(signals, cmd.Process, done)

@@ -40,7 +40,7 @@ output (Constitution II).
 | 12 | **Approval / Permission Modes** | `approval` (`bypass`, `ask`, `plan`), `--approval` flag on `who`/`start`/`run` | Shipped |
 | 13 | **Install & Upgrade** | `install` (`methods`, `acp_adapter`) (`gig clis install\|upgrade`) | Shipped |
 | 14 | **MCP Configuration** | `mcp` (`installer`, `path`, `project`, `key`) (`gig mcp ls\|status\|install\|rm`) | Shipped |
-| 15 | **ACP & Structured Streaming** | `acp` (`argv`, `adapter`), `can.acp`, `discover: { reader: acp }`, `gig run --stream` | Planned *(G5)* |
+| 15 | **ACP & Structured Streaming** | `acp` (`argv`, `adapter`), `can.acp`, `discover: { reader: acp }`, `gig run --stream` | Shipped |
 | 16 | **Cumulative Stats & Local Quota** | Cumulative session tokens/turns/duration/cost on `gig chat stats`; local non-secret `quota` | Planned *(G6)* |
 
 ---
@@ -57,8 +57,8 @@ Legend: `✓` supported and verified · `—` not supported / not applicable · 
 | `codex` | `codex`, `claude-codex-kimi` | ✓ / ✓ | ✓ | ✓ | ✓ | ✓ / ✓ | — | ✓ | ✓ | ✓ | ✓ |
 | `pi` | `pi-gemini` | ✓ / ✓ | ✓ | ✓ | ✓ | ✓ / ✓ | — | ✓ | ✓ | ✓ | ✓ |
 | `agy` | `antigravity` | ✓ / ✓ | ✓ | ✓ | ✓ | ✓ / ✓ | — | ✓ | — | ✓ | — |
-| `copilot` | — | ✓ / ✓ | ✓ | ✓ | *planned (G5)* | ✓ / ✓ | — | ✓ | — | ✓ | ✓ |
-| `opencode` | `opencode-muse` | ✓ / ✓ | ✓ | — | *planned (G5)* | ✓ / ✓ | — | ✓ | — | ✓ | — |
+| `copilot` | — | ✓ / ✓ | ✓ | ✓ | ✓ | ✓ / ✓ | — | ✓ | — | ✓ | ✓ |
+| `opencode` | `opencode-muse` | ✓ / ✓ | ✓ | — | ✓ | ✓ / ✓ | — | ✓ | — | ✓ | — |
 | `kimi` | `claude-codex-kimi` | ✓ / ✓ | — | — | ✓ | ✓ / ✓ | — | ✓ | — | ✓ | — |
 
 ### Facts, Events & Environment (Axes 5–8)
@@ -80,10 +80,10 @@ Legend: `✓` supported and verified · `—` not supported / not applicable · 
 
 | CLI | Meta / Home / Auth (G1) | Instructions / Cmds (G1) | Approval Modes (G2) | Extended Events (G2) | Install / Upgrade (G3) | MCP (G4) | ACP / `--stream` (G5) | Cumulative Stats (G6) |
 |---|---|---|---|---|---|---|---|---|
-| `claude` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; ACP: npm) | ✓ (`json-map`, `${CLAUDE_CONFIG_DIR:-~}/.claude.json`, `mcpServers`) | planned *(adapter)* | planned |
-| `codex` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (10/10 + `disable_env` + auto `config.toml`) | ✓ (brew, npm; ACP: brew, npm) | ✓ (`toml-table`, `${CODEX_HOME:-~/.codex}/config.toml`, `mcp_servers`) | planned *(adapter)* | planned |
-| `pi` | ✓ | ✓ | ✓ (`bypass`) | ✓ (8/10: `compact` + `disable_env`) | ✓ (brew, npm; ACP: npm) | ✓ (`json-map`, `${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json`, `mcpServers`) | planned *(adapter)* | planned |
-| `agy` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | — (`disable_env` only; no compact/subagent hooks) | ✓ (brew; native ACP) | ✓ (`json-map`, `~/.gemini/config/mcp_config.json`, `mcpServers`) | planned *(native)* | planned |
-| `copilot` | ✓ | ✓ *(instructions only; omits `commands`)* | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; native ACP) | ✓ (`json-map`, `${COPILOT_HOME:-~/.copilot}/mcp-config.json`, `mcpServers`) | planned *(native)* | planned |
-| `opencode` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (5/10: `compact` + `disable_env`) | ✓ (brew, npm; native ACP) | ✓ (`opencode-json`, `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json`, `mcp.servers`) | planned *(native)* | planned |
-| `kimi` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; native ACP) | ✓ (`json-map`, `${KIMI_CODE_HOME:-~/.kimi-code}/mcp.json`, `mcpServers`) | planned *(native)* | planned |
+| `claude` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; ACP: npm) | ✓ (`json-map`, `${CLAUDE_CONFIG_DIR:-~}/.claude.json`, `mcpServers`) | ✓ (`adapter: claude-agent-acp`; CLI fallback) | planned |
+| `codex` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (10/10 + `disable_env` + auto `config.toml`) | ✓ (brew, npm; ACP: brew, npm) | ✓ (`toml-table`, `${CODEX_HOME:-~/.codex}/config.toml`, `mcp_servers`) | ✓ (`adapter: codex-acp`; CLI fallback) | planned |
+| `pi` | ✓ | ✓ | ✓ (`bypass`) | ✓ (8/10: `compact` + `disable_env`) | ✓ (brew, npm; ACP: npm) | ✓ (`json-map`, `${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json`, `mcpServers`) | ✓ (`adapter: pi-acp`; CLI fallback) | planned |
+| `agy` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | — (`disable_env` only; no compact/subagent hooks) | ✓ (brew; native ACP) | ✓ (`json-map`, `~/.gemini/config/mcp_config.json`, `mcpServers`) | ✓ (`native: agy acp`) | planned |
+| `copilot` | ✓ | ✓ *(instructions only; omits `commands`)* | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; native ACP) | ✓ (`json-map`, `${COPILOT_HOME:-~/.copilot}/mcp-config.json`, `mcpServers`) | ✓ (`native: copilot --acp`) | planned |
+| `opencode` | ✓ | ✓ | ✓ (`bypass`, `ask`) | ✓ (5/10: `compact` + `disable_env`) | ✓ (brew, npm; native ACP) | ✓ (`opencode-json`, `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json`, `mcp.servers`) | ✓ (`native: opencode acp`) | planned |
+| `kimi` | ✓ | ✓ | ✓ (`bypass`, `ask`, `plan`) | ✓ (10/10 + `disable_env`) | ✓ (brew, npm; native ACP) | ✓ (`json-map`, `${KIMI_CODE_HOME:-~/.kimi-code}/mcp.json`, `mcpServers`) | ✓ (`native: kimi acp`) | planned |

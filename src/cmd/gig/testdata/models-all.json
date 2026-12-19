@@ -140,9 +140,20 @@
     },
     {
       "cli": "copilot",
-      "discovery": "none",
-      "from": "definition",
-      "models": []
+      "discovery": "acp",
+      "from": "cache",
+      "fetched_at": "{{fetched:copilot}}",
+      "models": [
+        {
+          "id": "cached-model",
+          "label": "Cached",
+          "efforts": [
+            "high"
+          ],
+          "default": false,
+          "source": "tool"
+        }
+      ]
     },
     {
       "cli": "kimi",
@@ -163,9 +174,20 @@
     },
     {
       "cli": "opencode",
-      "discovery": "none",
-      "from": "definition",
-      "models": []
+      "discovery": "acp",
+      "from": "cache",
+      "fetched_at": "{{fetched:opencode}}",
+      "models": [
+        {
+          "id": "cached-model",
+          "label": "Cached",
+          "efforts": [
+            "high"
+          ],
+          "default": false,
+          "source": "tool"
+        }
+      ]
     },
     {
       "cli": "pi",

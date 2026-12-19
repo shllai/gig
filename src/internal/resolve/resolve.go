@@ -49,6 +49,7 @@ type Flags struct{ CLI, Model, Effort, Approval, Preset string }
 type Command struct {
 	Start  []string `json:"start"`
 	Run    []string `json:"run,omitempty"` // absent when the CLI has no headless form
+	ACP    []string `json:"acp,omitempty"` // absent when can.acp is false
 	Prompt string   `json:"prompt"`
 }
 
@@ -74,7 +75,8 @@ type Decision struct {
 	Chat        string            `json:"chat,omitempty"`
 	StartPrompt string            `json:"start_prompt,omitempty"`
 
-	Origin Origin `json:"-"`
+	ACPEnv map[string]string `json:"-"`
+	Origin Origin            `json:"-"`
 }
 
 // Source is one layer that took part in the decision. Layers are listed in
@@ -215,6 +217,12 @@ func Resolve(role string, flags Flags, defs *clis.Set, ps *presets.Set, cwd stri
 	d.StartPrompt = def.StartPrompt
 	if len(def.Run) > 0 {
 		d.Command.Run = clis.Substitute(def.Run, vars)
+	}
+	if def.Can.ACP && def.ACP != nil {
+		d.Command.ACP = slices.Clone(def.ACP.Argv)
+		if len(def.ACP.Env) > 0 {
+			d.ACPEnv = copyEnv(def.ACP.Env)
+		}
 	}
 	out.Sources = sources(flags, ps, sel, hook, presetPick{presetCLI, own}, cliName, entry, def.DefaultApproval())
 	out.Warnings = warnings

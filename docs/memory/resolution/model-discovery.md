@@ -15,9 +15,9 @@ description: "Configured model discovery, bounded runs, merge order, the 24-hour
 ## Requirements
 
 ### Requirement: Discovery is chosen by the `discover` key
-A definition's flattened `discover` says how its CLI is discovered: `{reader: agy|claude|codex|kimi|pi}` runs a built-in reader, `{argv: [...]}` runs a command. A definition with no `discover` has no discovery and lists only the models its definition names. `lookup.go` treats a `discover` with neither field as no discovery. The reader is looked up by the name the definition gives it, so a CLI that `extends: codex` is discovered like codex and a user CLI can name any reader or its own command.
+A definition's flattened `discover` says how its CLI is discovered: `{reader: acp|agy|claude|codex|kimi|pi}` runs a built-in reader, `{argv: [...]}` runs a command. A definition with no `discover` has no discovery and lists only the models its definition names. `lookup.go` treats a `discover` with neither field as no discovery. The reader is looked up by the name the definition gives it, so a CLI that `extends: codex` is discovered like codex and a user CLI can name any reader or its own command.
 
-The shipped set discovers `agy`, `claude`, `codex`, `kimi` and `pi` with their own readers.
+All seven shipped CLIs configure discovery: `agy`, `claude`, `codex`, `kimi` and `pi` use their named readers, while `copilot` and `opencode` use `{reader: acp}`.
 
 ### Requirement: Built-in readers
 Each reader returns rows in the tool's order and the id the tool says is its default (empty when it does not say). A reader may return rows together with an error.
@@ -29,6 +29,7 @@ Each reader returns rows in the tool's order and the id the tool says is its def
 | `codex` | `codex debug models` (bounded run) and `$CODEX_HOME/config.toml` else `$HOME/.codex/config.toml` | each `models[]` entry with `visibility == "list"` and a non-empty `slug`: id `slug`, label `display_name`, efforts `supported_reasoning_levels[].effort`, `context_window` from `context_window`, else `max_context_window` when that is zero or absent (source `tool`) | top-level `model` of the config; a missing config means none |
 | `pi` | `pi --offline --list-models` (bounded run) and `$PI_CODING_AGENT_DIR/settings.json` else `$HOME/.pi/agent/settings.json` | the table's rows after its `provider model context max-out thinking images` header: id `<provider>/<model>` (the form `--model` takes), empty label, `context_window` from the `context` column (`1.0M` is 1000000, `131.1K` is 131100, `200K` is 200000, a plain integer as is; a dash or zero is none), source `tool`. A row whose `thinking` column is `yes` carries no efforts of its own, so the merge gives it the definition's `can.effort`; a row whose `thinking` is `no` carries `["off"]`. A line without a `yes`/`no` fifth column is skipped | `<defaultProvider>/<defaultModel>` when both are strings in `settings.json`; a missing, unreadable or malformed file, or either key absent, means none |
 | `kimi` | `$HOME/.kimi-code/config.toml` | each non-array table `[models.<name>]` (quoted names unquoted): id `<name>`, label `display_name`, efforts `support_efforts`, `context_window` from the table's positive integer `max_context_size` (source `tool`). A missing file means no rows and no error | top-level `default_model` |
+| `acp` | `acp.argv` stdio server (`src/internal/models/acp.go`, bounded 10 s via `internal/acp`): `Initialize` + `NewSession` + `ExtractModels` with merged `def.Env` + `def.ACP.Env` | each extracted `DiscoveredModel`: `ID`, `Label`, `Efforts`, optional `ContextWindow`, source `tool`; returns an error when 0 models are advertised so unauthenticated/empty sessions never poison the 24 h cache | `defaultID` from `configOptions` `currentValue` or legacy `models.currentModelId` |
 
 Reading `CLAUDE_CONFIG_DIR` and `CODEX_HOME` locates another tool's files; it is not a gig preference (Constitution VI). The pi settings file is read as JSON, bounded to 1 MiB, and only `defaultProvider` and `defaultModel` are taken from it. The codex and kimi configs are read by a minimal TOML reader in `toml.go` (top-level strings, tables, string arrays, positive integers under a model table, multi-line values skipped), so there is no third-party dependency.
 
@@ -47,7 +48,7 @@ pi runs with `--offline` so discovery never starts pi's startup network work; th
 - **THEN** the rows are `m1` (default) and `m2` (not default)
 
 ### Requirement: Process runs are bounded and concurrent
-Every process discovery (the `agy`, `codex` and `pi` readers and `argv`) SHALL be limited to its timeout: `DiscoveryTimeout`, 3 s, unless the reader has its own in the `readerTimeouts` table beside the reader registry. `agy` has 10 s, because `agy models` is a network fetch that took about 4 s. `discoveryEnvironment` builds the environment for a lookup from the definition's `discover` value, so a test that sets `env.timeout` directly still controls a reader call. The process starts in its own process group (`proc.Isolate`, shared with the hook runner) and the whole group is killed when the limit ends; `WaitDelay` of 100 ms bounds how long its pipes may stay open afterwards. Expiry fails with `timed out after <timeout>` (`3s`, or `10s` for agy). CLIs that have discovery are discovered concurrently, one goroutine each, so `gig models` takes about one timeout at worst, not the sum, and one slow or broken CLI never delays or hides the others.
+Every process discovery (the `acp`, `agy`, `codex` and `pi` readers and `argv`) SHALL be limited to its timeout: `DiscoveryTimeout`, 3 s, unless the reader has its own in the `readerTimeouts` table beside the reader registry. `agy` and `acp` each have 10 s, because `agy models` and ACP `initialize` + `session/new` probes take ~4.1–4.4 s on live CLIs. `discoveryEnvironment` builds the environment for a lookup from the definition's `discover` value (populating `cliName`, `cliEnv`, and `acp` for `acp`), so a test that sets `env.timeout` directly still controls a reader call. The process starts in its own process group (`proc.Isolate`, shared with the hook runner and `internal/acp`) and the whole group is killed when the limit ends; `WaitDelay` of 100 ms bounds how long its pipes may stay open afterwards. `discoverACP` also registers with `env.reaper` (`Begin()`/`End()`) identically to `runBounded`. Expiry fails with `timed out after <timeout>` (`3s`, or `10s` for `agy` and `acp`). CLIs that have discovery are discovered concurrently, one goroutine each, so `gig models` takes about one timeout at worst, not the sum, and one slow or broken CLI never delays or hides the others.
 
 #### Scenario: One slow CLI
 - **GIVEN** CLI `b` whose argv sleeps 10 s, CLI `a` that exits 1 and CLI `c` that answers
@@ -199,3 +200,15 @@ The lookup runs outside the menu event loop. Esc leaves the loading view and mak
 **Why**: Multi-provider CLIs (`pi`, `opencode`, `copilot`) run models from multiple families (e.g. `google-vertex/gemini-4-argon` on `pi`) and need a fallback capacity before `gig models` populates the model cache.
 **Rejected**: Gating each family on a fixed list of CLIs, which leaves `capacity_tokens: null` whenever a multi-provider CLI uses a model family without a cached discovery entry.
 *Introduced by*: 261212-xzxy-chat-stats-effort-and-family-window
+
+### 10 s timeout for `discover: { reader: acp }`
+**Decision**: Register `clis.ReaderACP: 10 * time.Second` in `models.readerTimeouts` (matching `ReaderAgy`) instead of using the 3 s `DiscoveryTimeout`.
+**Why**: Live probes measured ~4.12 s for `copilot --acp` and ~4.35 s for `agy acp` across `initialize` + `session/new`, which would systematically time out at 3 s; concurrent `Lookup` bounds the delay to that CLI alone.
+**Rejected**: Keeping the 3 s default, which breaks real `copilot` and `agy` ACP discovery.
+*Introduced by*: 261219-f6f9-acp-facts-discovery-stream-run
+
+### Empty-model guard in `discoverACP`
+**Decision**: Return an error from `discoverACP` when `session/new` advertises 0 models instead of returning an empty slice with `nil` error.
+**Why**: An unauthenticated `copilot --acp` session opens cleanly but omits the `model` configOption; failing allows `discoverOne` to fall back to stale cache or definition rows with a warning rather than caching 0 models for 24 h.
+**Rejected**: Caching an empty model list, which would break completions and `gig models` until manual `--refresh` after login.
+*Introduced by*: 261219-f6f9-acp-facts-discovery-stream-run

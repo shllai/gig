@@ -147,3 +147,31 @@ marked MCP entries.
 | `kimi` | `json-map` | `${KIMI_CODE_HOME:-~/.kimi-code}/mcp.json` | `.mcp.json` | `mcpServers` |
 | `opencode` | `opencode-json` | `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json` | `opencode.json` | `mcp.servers` |
 | `pi` | `json-map` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/mcp.json` | `.pi/mcp.json` | `mcpServers` |
+
+## ACP and streaming
+
+Each definition may declare `acp: { argv, adapter?, env? }` describing how to
+start an ACP v1 stdio JSON-RPC server (`can.acp` is derived from `acp.argv`,
+and `gig who [role] --json` includes `command.acp` when `can.acp` is true).
+`acp.env` follows the same `$NAME` reference and boolean toggle rules as `env`.
+`discover: { reader: acp }` uses this stateless stdio client (with a 10 s
+timeout) to discover models for `copilot` and `opencode` into the 24 h cache,
+still strictly off the resolve path.
+
+`gig run [role] [prompt] --stream` emits one flushed schema-1 NDJSON event per
+line on stdout (`start`, `thought`, `text`, `tool_start`, `tool_end`, `usage`,
+`done`, `error`). When `acp.argv[0]` is found on `PATH`, `gig` drives the turn
+over ACP (`transport: "acp"`, applying `--model`, `--effort`, `--approval`,
+and forwarding `session/cancel` on signal); otherwise `gig` falls back
+transparently to the headless `run` command (`transport: "cli"`), streaming
+UTF-8-safe stdout chunks as `text` events and passing stderr through.
+
+| CLI | `acp.argv` | Adapter | Model discovery | `--stream` fallback when adapter missing |
+|---|---|---|---|---|
+| `agy` | `["agy", "acp"]` | `false` | `agy` | CLI `run` (`transport: "cli"`) |
+| `claude` | `["claude-agent-acp"]` | `true` | `claude` | CLI `run` (`transport: "cli"`) |
+| `codex` | `["codex-acp"]` | `true` | `codex` | CLI `run` (`transport: "cli"`) |
+| `copilot` | `["copilot", "--acp"]` | `false` | `acp` | CLI `run` (`transport: "cli"`) |
+| `kimi` | `["kimi", "acp"]` | `false` | `kimi` | CLI `run` (`transport: "cli"`) |
+| `opencode` | `["opencode", "acp"]` | `false` | `acp` | CLI `run` (`transport: "cli"`) |
+| `pi` | `["pi-acp"]` | `true` | `pi` | CLI `run` (`transport: "cli"`) |

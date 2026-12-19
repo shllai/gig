@@ -22,6 +22,7 @@
         "fork": false,
         "export": true,
         "import": false,
+        "acp": true,
         "native": false
       },
       "installed": false
@@ -48,6 +49,7 @@
         "fork": true,
         "export": true,
         "import": true,
+        "acp": true,
         "native": true
       },
       "installed": false
@@ -72,6 +74,7 @@
         "fork": true,
         "export": true,
         "import": true,
+        "acp": true,
         "native": false
       },
       "installed": false
@@ -100,6 +103,7 @@
         "fork": false,
         "export": true,
         "import": true,
+        "acp": true,
         "native": false
       },
       "installed": false
@@ -119,6 +123,7 @@
         "fork": false,
         "export": true,
         "import": false,
+        "acp": true,
         "native": false
       },
       "installed": false
@@ -137,6 +142,7 @@
         "fork": false,
         "export": true,
         "import": false,
+        "acp": true,
         "native": false
       },
       "installed": false
@@ -163,6 +169,7 @@
         "fork": true,
         "export": true,
         "import": true,
+        "acp": true,
         "native": false
       },
       "installed": false
