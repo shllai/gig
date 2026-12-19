@@ -253,8 +253,8 @@ func TestLoad_ShippedDiscover(t *testing.T) {
 		"kimi":     {Reader: "kimi"},
 		"pi":       {Reader: "pi"},
 		"agy":      {Reader: "agy"},
-		"copilot":  nil,
-		"opencode": nil,
+		"copilot":  {Reader: "acp"},
+		"opencode": {Reader: "acp"},
 	}
 	for name, w := range want {
 		d, err := s.Lookup(name)

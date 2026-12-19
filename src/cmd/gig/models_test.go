@@ -26,8 +26,37 @@ func newModelsEnv(t *testing.T) *modelsEnv {
 	m := &modelsEnv{t: t, home: t.TempDir(), state: t.TempDir(), tools: t.TempDir()}
 	m.fakeCodex()
 	m.fakeAgy()
+	m.fakeCopilot()
+	m.fakeOpenCode()
 	m.fakePi(piTable)
 	return m
+}
+
+func (m *modelsEnv) fakeACP(name, sessionResultJSON string) {
+	m.t.Helper()
+	m.script(name, `
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentInfo":{"name":"`+name+`","version":"1.0"}}}\n' "$id"
+      ;;
+    *'"method":"session/new"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":%s}\n' "$id" '`+sessionResultJSON+`'
+      ;;
+  esac
+done
+`)
+}
+
+func (m *modelsEnv) fakeCopilot() {
+	m.t.Helper()
+	m.fakeACP("copilot", `{"sessionId":"cp_1","configOptions":[{"id":"model","category":"model","currentValue":"claude-sonnet-5","options":[{"value":"claude-sonnet-5","name":"Claude Sonnet 5","_meta":{"contextWindow":200000}},{"value":"gpt-5.4","name":"GPT 5.4"}]}]}`)
+}
+
+func (m *modelsEnv) fakeOpenCode() {
+	m.t.Helper()
+	m.fakeACP("opencode", `{"sessionId":"oc_1","configOptions":[{"id":"model","category":"model","currentValue":"openrouter/anthropic/claude-sonnet-5","options":[{"value":"openrouter/anthropic/claude-sonnet-5","name":"Claude Sonnet 5"},{"value":"openai/gpt-5.4","name":"GPT 5.4"}]},{"id":"effort","category":"thought_level","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}`)
 }
 
 // opts runs gig with this HOME and state dir and the fake tools on PATH.
@@ -321,12 +350,13 @@ func TestModels_RefreshReRunsDiscoveryAndRewritesTheEntry(t *testing.T) {
 
 func TestModels_RefreshLeavesACLIWithoutDiscoveryAlone(t *testing.T) {
 	m := newModelsEnv(t)
-	a, env := answerOf(t, m.opts(), "copilot", "--refresh")
+	writeCLI(t, m.home, "plain", "description: plain\nstart: [plain]\n")
+	a, env := answerOf(t, m.opts(), "plain", "--refresh")
 	if a.From != "definition" || a.Discovery != "none" || len(env.Warnings) != 0 {
-		t.Errorf("copilot --refresh = %+v warnings %v", a, env.Warnings)
+		t.Errorf("plain --refresh = %+v warnings %v", a, env.Warnings)
 	}
 	if m.runs("agy") != 0 {
-		t.Errorf("--refresh for copilot ran agy %d times", m.runs("agy"))
+		t.Errorf("--refresh for plain ran agy %d times", m.runs("agy"))
 	}
 }
 
@@ -879,15 +909,15 @@ func TestModels_BareFormIsOneSummaryRowPerCLI(t *testing.T) {
 	m.cli("x", m.good("x-disc"))
 
 	first := runEnv(t, m.opts(), "models")
-	want := "CLI        MODELS   DEFAULT   SOURCE\n" +
-		"agy        3        -         discovered\n" +
-		"claude     4        -         discovered\n" +
-		"codex      4        -         discovered\n" +
-		"copilot    0        -         definition\n" +
-		"kimi       0        -         discovered\n" +
-		"opencode   0        -         definition\n" +
-		"pi         3        -         discovered\n" +
-		"x          3        m1        discovered\n"
+	want := "CLI        MODELS   DEFAULT                               SOURCE\n" +
+		"agy        3        -                                     discovered\n" +
+		"claude     4        -                                     discovered\n" +
+		"codex      4        -                                     discovered\n" +
+		"copilot    2        claude-sonnet-5                       discovered\n" +
+		"kimi       0        -                                     discovered\n" +
+		"opencode   2        openrouter/anthropic/claude-sonnet-5   discovered\n" +
+		"pi         3        -                                     discovered\n" +
+		"x          3        m1                                    discovered\n"
 	if first.exit != 0 || first.stdout != want {
 		t.Errorf("exit %d, stdout:\n%s\nwant:\n%s", first.exit, first.stdout, want)
 	}
@@ -896,15 +926,15 @@ func TestModels_BareFormIsOneSummaryRowPerCLI(t *testing.T) {
 	}
 
 	second := runEnv(t, m.opts(), "models")
-	want = "CLI        MODELS   DEFAULT   SOURCE\n" +
-		"agy        3        -         cache\n" +
-		"claude     4        -         cache\n" +
-		"codex      4        -         cache\n" +
-		"copilot    0        -         definition\n" +
-		"kimi       0        -         cache\n" +
-		"opencode   0        -         definition\n" +
-		"pi         3        -         cache\n" +
-		"x          3        m1        cache\n"
+	want = "CLI        MODELS   DEFAULT                               SOURCE\n" +
+		"agy        3        -                                     cache\n" +
+		"claude     4        -                                     cache\n" +
+		"codex      4        -                                     cache\n" +
+		"copilot    2        claude-sonnet-5                       cache\n" +
+		"kimi       0        -                                     cache\n" +
+		"opencode   2        openrouter/anthropic/claude-sonnet-5   cache\n" +
+		"pi         3        -                                     cache\n" +
+		"x          3        m1                                    cache\n"
 	if second.exit != 0 || second.stdout != want || second.stderr != wantModelsHint+"\n" {
 		t.Errorf("second call: exit %d, stderr %q, stdout:\n%s\nwant:\n%s", second.exit, second.stderr, second.stdout, want)
 	}
@@ -1061,6 +1091,10 @@ func TestModels_JSONFormsAreByteForByteUnchanged(t *testing.T) {
 	for _, name := range readers {
 		m.writeEntryFor(name, fmt.Sprintf(`{"reader":%q}`, name), time.Hour)
 	}
+	for _, name := range []string{"copilot", "opencode"} {
+		m.writeEntryFor(name, `{"reader":"acp"}`, time.Hour)
+		readers = append(readers, name)
+	}
 	// Read what the test seeded before gig runs, so a gig that rewrote an
 	// entry's timestamp could not make the comparison agree with itself.
 	want := map[string]string{}
@@ -1208,5 +1242,59 @@ func TestOnlyTheModelsCommandImportsTheModelsPackage(t *testing.T) {
 	}
 	if strings.Contains(string(depOut), pkg) {
 		t.Error("internal/resolve, internal/launch or internal/hooks depends on internal/models")
+	}
+}
+
+func TestModels_ACPDiscoveryCopilotAndOpenCode(t *testing.T) {
+	m := newModelsEnv(t)
+
+	cp, env := answerOf(t, m.opts(), "copilot", "--refresh")
+	if cp.Discovery != "acp" || cp.From != "discovered" || len(env.Warnings) != 0 {
+		t.Fatalf("copilot --refresh = %+v warnings=%v", cp, env.Warnings)
+	}
+	if got := modelIDs(cp.Models); !reflect.DeepEqual(got, []string{"claude-sonnet-5", "gpt-5.4"}) {
+		t.Errorf("copilot models = %v", got)
+	}
+	if r := rowOf(cp.Models, "claude-sonnet-5"); r == nil || !r.Default {
+		t.Errorf("copilot default row = %+v", r)
+	}
+	if m.runs("copilot") != 1 {
+		t.Errorf("copilot ran %d times, want 1", m.runs("copilot"))
+	}
+
+	cpCached, _ := answerOf(t, m.opts(), "copilot", "--cached")
+	if cpCached.From != "cache" || m.runs("copilot") != 1 {
+		t.Errorf("copilot --cached = %+v runs=%d, want cache without re-spawning", cpCached, m.runs("copilot"))
+	}
+
+	oc, env := answerOf(t, m.opts(), "opencode", "--refresh")
+	if oc.Discovery != "acp" || oc.From != "discovered" || len(env.Warnings) != 0 {
+		t.Fatalf("opencode --refresh = %+v warnings=%v", oc, env.Warnings)
+	}
+	if got := modelIDs(oc.Models); !reflect.DeepEqual(got, []string{"openrouter/anthropic/claude-sonnet-5", "openai/gpt-5.4"}) {
+		t.Errorf("opencode models = %v", got)
+	}
+	if r := rowOf(oc.Models, "openrouter/anthropic/claude-sonnet-5"); r == nil || !r.Default || !reflect.DeepEqual(r.Efforts, []string{"low", "high"}) {
+		t.Errorf("opencode default row = %+v", r)
+	}
+
+	// Empty ACP model list fails open with warning and does not poison cache.
+	m.fakeACP("copilot", `{"sessionId":"cp_empty","configOptions":[]}`)
+	_, failRes := modelsJSON(t, m.opts(), "copilot", "--refresh")
+	if failRes.exit != 0 {
+		t.Fatalf("expected fail-open exit 0 via stale cache fallback, got %d stderr=%q", failRes.exit, failRes.stderr)
+	}
+	if !strings.Contains(failRes.stderr, "no models") {
+		t.Errorf("expected no-models warning on stderr, got %q", failRes.stderr)
+	}
+
+	// Resolve path (who) never runs ACP discovery.
+	beforeRuns := m.runs("opencode")
+	whoRes := runEnv(t, m.opts(), "who", "worker", "-c", "opencode", "--json")
+	if whoRes.exit != 0 {
+		t.Fatalf("who failed: %+v", whoRes)
+	}
+	if m.runs("opencode") != beforeRuns {
+		t.Errorf("gig who ran opencode ACP discovery (%d -> %d)", beforeRuns, m.runs("opencode"))
 	}
 }

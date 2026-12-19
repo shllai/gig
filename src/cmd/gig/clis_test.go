@@ -1122,8 +1122,16 @@ func TestClisShow_DiscoverInHumanYAML(t *testing.T) {
 	if r := runEnv(t, opts{}, "clis", "show", "agy"); r.exit != 0 || !strings.Contains(r.stdout, "reader: agy") {
 		t.Errorf("agy: exit %d, want a discover: reader: agy entry:\n%s", r.exit, r.stdout)
 	}
-	if r := runEnv(t, opts{}, "clis", "show", "copilot"); strings.Contains(r.stdout, "discover") {
-		t.Errorf("copilot has no discovery but the output mentions it:\n%s", r.stdout)
+	if r := runEnv(t, opts{}, "clis", "show", "copilot"); r.exit != 0 || !strings.Contains(r.stdout, "reader: acp") {
+		t.Errorf("copilot: exit %d, want a discover: reader: acp entry:\n%s", r.exit, r.stdout)
+	}
+	if r := runEnv(t, opts{}, "clis", "show", "opencode"); r.exit != 0 || !strings.Contains(r.stdout, "reader: acp") {
+		t.Errorf("opencode: exit %d, want a discover: reader: acp entry:\n%s", r.exit, r.stdout)
+	}
+	home := t.TempDir()
+	writeCLI(t, home, "plain", "description: none\nstart: [plain]\n")
+	if r := runEnv(t, opts{home: home}, "clis", "show", "plain"); strings.Contains(r.stdout, "discover") {
+		t.Errorf("plain has no discovery but the output mentions it:\n%s", r.stdout)
 	}
 }
 
