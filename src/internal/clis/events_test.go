@@ -48,6 +48,10 @@ func TestEventsValidation(t *testing.T) {
 		{"empty events", "events: {}\n", "at least one key"},
 		{"bad disable_env with dollar", "events:\n  installer: {reader: nested-json}\n  path: ~/.x\n  disable_env: $GIG_HOOKS_DISABLED\n  moments:\n    idle: [{event: Stop}]\n", "events.disable_env"},
 		{"bad disable_env starting digit", "events:\n  installer: {reader: nested-json}\n  path: ~/.x\n  disable_env: 1BAD\n  moments:\n    idle: [{event: Stop}]\n", "events.disable_env"},
+		{"config_flag bad path", "events:\n  installer: {reader: nested-json}\n  path: ~/.x/hooks.json\n  config_flag: {path: relative/config.toml, section: features, key: codex_hooks}\n  moments:\n    idle: [{event: Stop}]\n", "events.config_flag.path"},
+		{"config_flag empty section", "events:\n  installer: {reader: nested-json}\n  path: ~/.x/hooks.json\n  config_flag: {path: ~/.x/config.toml, section: '', key: codex_hooks}\n  moments:\n    idle: [{event: Stop}]\n", "events.config_flag.section"},
+		{"config_flag bad section", "events:\n  installer: {reader: nested-json}\n  path: ~/.x/hooks.json\n  config_flag: {path: ~/.x/config.toml, section: 'a.b', key: codex_hooks}\n  moments:\n    idle: [{event: Stop}]\n", "events.config_flag.section"},
+		{"config_flag empty key", "events:\n  installer: {reader: nested-json}\n  path: ~/.x/hooks.json\n  config_flag: {path: ~/.x/config.toml, section: features, key: ''}\n  moments:\n    idle: [{event: Stop}]\n", "events.config_flag.key"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -272,5 +276,41 @@ func TestEventsExtendedMomentsAndDisableEnv(t *testing.T) {
 	}
 	if d, _ := s2.Lookup("ovr"); d.Events.DisableEnv != "CUSTOM_DISABLE" {
 		t.Errorf("ovr DisableEnv = %q", d.Events.DisableEnv)
+	}
+}
+
+func TestEventsCodex_ConfigFlagLoadedAndInherited(t *testing.T) {
+	s, err := Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	codex, err := s.Lookup("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &EventConfigFlag{
+		Path:    "${CODEX_HOME:-~/.codex}/config.toml",
+		Section: "features",
+		Key:     "codex_hooks",
+	}
+	if !reflect.DeepEqual(codex.Events.ConfigFlag, want) {
+		t.Errorf("codex.Events.ConfigFlag = %+v, want %+v", codex.Events.ConfigFlag, want)
+	}
+	if !strings.Contains(codex.Events.Note, "features.codex_hooks") {
+		t.Errorf("codex.Events.Note = %q, want mention of features.codex_hooks", codex.Events.Note)
+	}
+
+	root := t.TempDir()
+	writeUser(t, root, "kid", "extends: codex\nstart: [codex]\n")
+	s2, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kid, err := s2.Lookup("kid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(kid.Events.ConfigFlag, want) {
+		t.Errorf("kid ConfigFlag = %+v, want inherited %+v", kid.Events.ConfigFlag, want)
 	}
 }
