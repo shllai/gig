@@ -173,3 +173,28 @@ exit 7
 		t.Errorf("last event = %+v", last)
 	}
 }
+
+func TestStreamCLI_SpawnFailureEmitsNoOrphanStart(t *testing.T) {
+	dir := t.TempDir()
+	badBin := filepath.Join(dir, "agentx")
+	// Non-ELF/no-shebang invalid executable passes LookPath(+x) but fails cmd.Start() with ENOEXEC.
+	if err := os.WriteFile(badBin, []byte{0x00, 0x01, 0x02, 0x03}, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+
+	d := streamDecision(nil, nil, nil)
+	sl, err := PrepareStream(d, nil, os.Environ(), dir)
+	if err != nil {
+		t.Fatalf("PrepareStream: %v", err)
+	}
+	var stdout, stderr bytes.Buffer
+	prompt := "go"
+	_, err = sl.Run(context.Background(), strings.NewReader(""), &stdout, &stderr, "0.2.0", &prompt)
+	if err == nil {
+		t.Fatal("expected spawn error, got nil")
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("spawn failure emitted orphan stdout: %q", stdout.String())
+	}
+}

@@ -192,6 +192,28 @@ func TestHelperACPServer(t *testing.T) {
 							// Wait for session/cancel notification or EOF.
 							continue
 						}
+						if scenario == "flood-notifications" {
+							for i := 0; i < 100; i++ {
+								writeFrame(map[string]any{
+									"jsonrpc": "2.0",
+									"method":  "session/update",
+									"params": map[string]any{
+										"sessionId": "ses_1",
+										"update":    map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "flood"}},
+									},
+								})
+							}
+							time.Sleep(5 * time.Second)
+							continue
+						}
+						if scenario == "fast-exit" {
+							writeFrame(map[string]any{
+								"jsonrpc": "2.0",
+								"id":      req.ID,
+								"result":  map[string]any{"stopReason": "end_turn"},
+							})
+							os.Exit(0)
+						}
 						// Emit thought, unknown update, tool_call + tool_call_update, server->client unknown RPC,
 						// permission request, text chunk, usage_update, and prompt result.
 						writeFrame(map[string]any{
@@ -629,5 +651,75 @@ func TestStreamWriter_Schema1NDJSON(t *testing.T) {
 	}
 	if !strings.Contains(lines[1], `"exit_code":0`) || !strings.Contains(lines[1], `"stop_reason":"end_turn"`) {
 		t.Errorf("done line = %s", lines[1])
+	}
+}
+
+func TestClient_CloseDoesNotDeadlockWhenFramesFull(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	path, argv, env := helperCmd(t, "flood-notifications")
+	c, err := Start(ctx, path, argv, env, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Initialize(ctx, "0.2.0"); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := c.NewSession(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Send session/prompt directly so 100 notifications pile up in c.frames
+	// without being drained, then Close() must return promptly.
+	if _, err := c.sendRequest("session/prompt", map[string]any{
+		"sessionId": sess.SessionID,
+		"prompt":    []map[string]any{{"type": "text", "text": "flood"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+
+	closed := make(chan error, 1)
+	go func() {
+		closed <- c.Close()
+	}()
+	select {
+	case <-closed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Client.Close() deadlocked when c.frames buffer was full")
+	}
+}
+
+func TestClient_FastExitDeliversFinalResponse(t *testing.T) {
+	for i := 0; i < 15; i++ {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		path, argv, env := helperCmd(t, "fast-exit")
+		c, err := Start(ctx, path, argv, env, t.TempDir())
+		if err != nil {
+			cancel()
+			t.Fatalf("iter %d Start: %v", i, err)
+		}
+		if _, err := c.Initialize(ctx, "0.2.0"); err != nil {
+			_ = c.Close()
+			cancel()
+			t.Fatalf("iter %d Initialize: %v", i, err)
+		}
+		sess, err := c.NewSession(ctx, t.TempDir())
+		if err != nil {
+			_ = c.Close()
+			cancel()
+			t.Fatalf("iter %d NewSession: %v", i, err)
+		}
+		res, err := c.Prompt(ctx, sess.SessionID, "quick", "bypass", nil)
+		_ = c.Close()
+		cancel()
+		if err != nil {
+			t.Fatalf("iter %d Prompt failed on fast exit: %v", i, err)
+		}
+		if res.StopReason != "end_turn" {
+			t.Fatalf("iter %d StopReason = %q, want end_turn", i, res.StopReason)
+		}
 	}
 }
