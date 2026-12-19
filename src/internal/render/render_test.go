@@ -8,6 +8,7 @@ import (
 	"github.com/sahil87/gig/internal/clis"
 	"github.com/sahil87/gig/internal/doctor"
 	"github.com/sahil87/gig/internal/presets"
+	"github.com/sahil87/gig/internal/quota"
 	"github.com/sahil87/gig/internal/resolve"
 )
 
@@ -318,5 +319,34 @@ func TestChatStats_RendersSessionLine(t *testing.T) {
 	sNoSess.Session = nil
 	if got := ChatStats(sNoSess); strings.Contains(got, "\n") {
 		t.Errorf("ChatStats without Session should be single line, got %q", got)
+	}
+}
+
+func TestQuota_AlignsColumns(t *testing.T) {
+	pct1, pct2 := 12.5, 4.0
+	m1, m2 := 10080, 300
+	got := Quota([]quota.Result{
+		{
+			CLI:       "codex",
+			Available: true,
+			Windows: []quota.Window{
+				{Name: "primary", UsedPercent: &pct1, WindowMinutes: &m1, ResetAt: "2026-12-26T00:00:00Z"},
+				{Name: "secondary", UsedPercent: &pct2, WindowMinutes: &m2, ResetAt: "2026-12-19T17:00:00Z"},
+			},
+			ResetAt: "2026-12-19T17:00:00Z",
+			Note:    "plan: pro",
+		},
+		{
+			CLI:       "claude",
+			Available: false,
+			Windows:   []quota.Window{},
+			Note:      "no local non-secret quota source",
+		},
+	})
+	want := "CLI      AVAILABLE   WINDOWS                                RESET                  NOTE\n" +
+		"codex    yes         primary 12.5% (7d), secondary 4.0% (5h)   2026-12-19T17:00:00Z   plan: pro\n" +
+		"claude   no          -                                      -                      no local non-secret quota source\n"
+	if got != want {
+		t.Errorf("Quota =\n%q\nwant\n%q", got, want)
 	}
 }

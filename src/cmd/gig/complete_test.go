@@ -42,7 +42,7 @@ func checkCompletionStderr(t *testing.T, r result) {
 	}
 }
 
-var completionRootCommands = []string{"alias", "auth", "chat", "clis", "completion", "doctor", "events", "help", "hook", "mcp", "models", "preset", "role", "run", "skill", "skills", "start", "switch", "update", "who"}
+var completionRootCommands = []string{"alias", "auth", "chat", "clis", "completion", "doctor", "events", "help", "hook", "mcp", "models", "preset", "quota", "role", "run", "skill", "skills", "start", "switch", "update", "who"}
 
 func TestComplete_ChatReferencesAndCLIs(t *testing.T) {
 	o := opts{env: isolatedPATH(t)}

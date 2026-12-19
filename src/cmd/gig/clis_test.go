@@ -1305,7 +1305,7 @@ func TestClisShow_StaticFactsAndFullSurfacing(t *testing.T) {
 	if compact.exit != 0 {
 		t.Fatalf("clis --json: exit %d, stderr %q", compact.exit, compact.stderr)
 	}
-	for _, forbidden := range []string{`"meta"`, `"home"`, `"instructions"`, `"commands"`, `"auth"`, `"install"`} {
+	for _, forbidden := range []string{`"meta"`, `"home"`, `"instructions"`, `"commands"`, `"auth"`, `"install"`, `"quota"`} {
 		if strings.Contains(compact.stdout, forbidden) {
 			t.Errorf("compact gig clis --json must omit %s:\n%s", forbidden, compact.stdout)
 		}
