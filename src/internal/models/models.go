@@ -29,6 +29,7 @@ const DiscoveryTimeout = 3 * time.Second
 // the shared bound. CLIs are discovered concurrently, so a slow one delays only
 // its own answer.
 var readerTimeouts = map[string]time.Duration{
+	clis.ReaderACP: 10 * time.Second,
 	clis.ReaderAgy: 10 * time.Second,
 }
 
@@ -65,6 +66,7 @@ type reader func(environment) ([]Row, string, error)
 
 // readers are the built-in readers, by the name a definition gives them.
 var readers = map[string]reader{
+	clis.ReaderACP:    discoverACP,
 	clis.ReaderAgy:    discoverAgy,
 	clis.ReaderClaude: discoverClaude,
 	clis.ReaderCodex:  discoverCodex,
@@ -194,6 +196,9 @@ type environment struct {
 	timeout   time.Duration
 	ctx       context.Context // the lookup's own end, on top of timeout
 	reaper    *proc.Reaper    // counts discovery processes; nil counts none
+	cliName   string
+	cliEnv    map[string]string
+	acp       *clis.ACP
 }
 
 // discoveryEnvironment is the environment a lookup runs spec's discovery in:

@@ -909,15 +909,15 @@ func TestModels_BareFormIsOneSummaryRowPerCLI(t *testing.T) {
 	m.cli("x", m.good("x-disc"))
 
 	first := runEnv(t, m.opts(), "models")
-	want := "CLI        MODELS   DEFAULT                               SOURCE\n" +
-		"agy        3        -                                     discovered\n" +
-		"claude     4        -                                     discovered\n" +
-		"codex      4        -                                     discovered\n" +
-		"copilot    2        claude-sonnet-5                       discovered\n" +
-		"kimi       0        -                                     discovered\n" +
+	want := "CLI        MODELS   DEFAULT                                SOURCE\n" +
+		"agy        3        -                                      discovered\n" +
+		"claude     4        -                                      discovered\n" +
+		"codex      4        -                                      discovered\n" +
+		"copilot    2        claude-sonnet-5                        discovered\n" +
+		"kimi       0        -                                      discovered\n" +
 		"opencode   2        openrouter/anthropic/claude-sonnet-5   discovered\n" +
-		"pi         3        -                                     discovered\n" +
-		"x          3        m1                                    discovered\n"
+		"pi         3        -                                      discovered\n" +
+		"x          3        m1                                     discovered\n"
 	if first.exit != 0 || first.stdout != want {
 		t.Errorf("exit %d, stdout:\n%s\nwant:\n%s", first.exit, first.stdout, want)
 	}
@@ -926,15 +926,15 @@ func TestModels_BareFormIsOneSummaryRowPerCLI(t *testing.T) {
 	}
 
 	second := runEnv(t, m.opts(), "models")
-	want = "CLI        MODELS   DEFAULT                               SOURCE\n" +
-		"agy        3        -                                     cache\n" +
-		"claude     4        -                                     cache\n" +
-		"codex      4        -                                     cache\n" +
-		"copilot    2        claude-sonnet-5                       cache\n" +
-		"kimi       0        -                                     cache\n" +
+	want = "CLI        MODELS   DEFAULT                                SOURCE\n" +
+		"agy        3        -                                      cache\n" +
+		"claude     4        -                                      cache\n" +
+		"codex      4        -                                      cache\n" +
+		"copilot    2        claude-sonnet-5                        cache\n" +
+		"kimi       0        -                                      cache\n" +
 		"opencode   2        openrouter/anthropic/claude-sonnet-5   cache\n" +
-		"pi         3        -                                     cache\n" +
-		"x          3        m1                                    cache\n"
+		"pi         3        -                                      cache\n" +
+		"x          3        m1                                     cache\n"
 	if second.exit != 0 || second.stdout != want || second.stderr != wantModelsHint+"\n" {
 		t.Errorf("second call: exit %d, stderr %q, stdout:\n%s\nwant:\n%s", second.exit, second.stderr, second.stdout, want)
 	}

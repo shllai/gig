@@ -46,6 +46,7 @@ chat:
   import: { reader: copilot }
   resume: ["--resume={id}"]
 start_prompt: "flag:--interactive"
+discover: { reader: acp }
 verified: "1.0.129"
 # Events: Copilot CLI 1.0.121 loads any *.json under $COPILOT_HOME/hooks/; gig
 # owns the file gig-<tool>.json (flat entries). camelCase event names select the

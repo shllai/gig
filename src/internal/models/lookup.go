@@ -137,6 +137,9 @@ func discoverOne(def *clis.Definition, dir string, dirErr error, opt Options) An
 		env.ctx = opt.Context
 	}
 	env.reaper = opt.Reaper
+	env.cliName = def.Name
+	env.cliEnv = def.Env
+	env.acp = def.ACP
 	found, err := discoverWith(spec, env)
 	if err == nil {
 		entry := Entry{CLI: def.Name, FetchedAt: opt.Now, Discover: spec, Default: found.Default, Models: found.Models}
