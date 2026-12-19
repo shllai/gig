@@ -10,14 +10,7 @@ import (
 
 // ConfigFlagPath expands cf.Path at call time and refuses any `..` component.
 func ConfigFlagPath(cf *clis.EventConfigFlag) (string, error) {
-	path, err := clis.ExpandSkillDir(cf.Path)
-	if err != nil {
-		return "", err
-	}
-	if slices.Contains(pathComponents(path), "..") {
-		return path, &DotDotPathError{Path: path}
-	}
-	return path, nil
+	return expandEventPath(cf.Path)
 }
 
 // ensureConfigFlag ensures cf.Section.cf.Key = true in cf.Path using atomic
@@ -63,7 +56,7 @@ func ensureConfigFlag(cf *clis.EventConfigFlag, dryRun bool) (path string, chang
 			}
 			return []byte(insertConfigFlagLine(parts, insertAt, fmt.Sprintf("%s = true%s", cf.Key, style), style)), nil
 		}
-		block := fmt.Sprintf("[%s]%s%s = true%s", cf.Section, style, cf.Key, style)
+		block := fmt.Sprintf("[%s]\n%s = true\n", cf.Section, cf.Key)
 		return []byte(insertTOMLBlock(parts, -1, block, style)), nil
 	})
 	return path, changed, flipped, prev, err
@@ -105,8 +98,14 @@ func revertConfigFlag(cf *clis.EventConfigFlag, prev string, dryRun bool) (chang
 			return cur, nil
 		}
 
-		// Delete the key line; also delete the [section] header if it now holds
-		// no remaining keys or comments.
+		protected := make([]bool, len(parts))
+		for i := len(parts); i > 0 && isBlankTOML(lines[i-1]); i-- {
+			protected[i-1] = true
+		}
+
+		// Delete the key line; also delete the [section] header (and any blank
+		// lines inside the emptied section) if it now holds no remaining keys or
+		// comments.
 		drop := map[int]bool{scan.valLine: true}
 		if scan.inSection && scan.sectionHeader >= 0 {
 			sectionEmpty := true
@@ -120,7 +119,11 @@ func revertConfigFlag(cf *clis.EventConfigFlag, prev string, dryRun bool) (chang
 				}
 			}
 			if sectionEmpty {
-				drop[scan.sectionHeader] = true
+				for i := scan.sectionHeader; i < scan.sectionEnd; i++ {
+					if !protected[i] {
+						drop[i] = true
+					}
+				}
 			}
 		}
 		var keep []int
@@ -128,10 +131,6 @@ func revertConfigFlag(cf *clis.EventConfigFlag, prev string, dryRun bool) (chang
 			if !drop[i] {
 				keep = append(keep, i)
 			}
-		}
-		protected := make([]bool, len(parts))
-		for i := len(parts); i > 0 && isBlankTOML(lines[i-1]); i-- {
-			protected[i-1] = true
 		}
 		keep = collapseBlankGaps(lines, keep, protected)
 		out := make([]string, len(keep))
@@ -168,13 +167,19 @@ func scanConfigFlag(lines []string, ctx tomlContext, cf *clis.EventConfigFlag) (
 				res.sectionEnd = i
 				inTargetSection = false
 			}
-			if !isArray && len(headerParts) == 1 {
+			if res.found {
+				break
+			}
+			switch {
+			case isArray:
+				curSection = "\x00" + strings.Join(headerParts, ".")
+			case len(headerParts) == 1:
 				curSection = headerParts[0]
 				if curSection == cf.Section && res.sectionHeader < 0 {
 					res.sectionHeader = i
 					inTargetSection = true
 				}
-			} else {
+			default:
 				curSection = strings.Join(headerParts, ".")
 			}
 			continue
@@ -199,6 +204,9 @@ func scanConfigFlag(lines []string, ctx tomlContext, cf *clis.EventConfigFlag) (
 			}
 			res.sectionLastKey = bodyEnd - 1
 		}
+		if res.found {
+			continue
+		}
 		isSectionKey := curSection == cf.Section && len(keyParts) == 1 && keyParts[0] == cf.Key
 		isDottedKey := curSection == "" && len(keyParts) == 2 && keyParts[0] == cf.Section && keyParts[1] == cf.Key
 		if !isSectionKey && !isDottedKey {
@@ -214,7 +222,9 @@ func scanConfigFlag(lines []string, ctx tomlContext, cf *clis.EventConfigFlag) (
 		res.valStart = start
 		res.valEnd = end
 		res.inSection = isSectionKey
-		return res, nil
+		if !inTargetSection {
+			break
+		}
 	}
 	return res, nil
 }

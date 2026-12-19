@@ -119,28 +119,11 @@ const jsReport = `async function report(moment, id) {
 
 `
 
-const jsReportGuarded = `async function report(moment, id) {
-  try {
-    if (DISABLE_ENV && process.env[DISABLE_ENV]) return;
-    const args = ARGV[moment];
-    if (!args || args.length === 0) return;
-    const { spawn } = await import("node:child_process");
-    const child = spawn(args[0], args.slice(1), { stdio: ["pipe", "ignore", "ignore"] });
-    child.on("error", () => {});
-    child.stdin.on("error", () => {});
-    child.stdin.end(JSON.stringify({ [CHAT_FIELD]: id }));
-  } catch {
-    // never fail the agent
-  }
-}
-
-`
-
 func jsReportFor(disableEnv string) string {
-	if disableEnv != "" {
-		return jsReportGuarded
+	if disableEnv == "" {
+		return jsReport
 	}
-	return jsReport
+	return strings.Replace(jsReport, "  try {\n", "  try {\n    if (DISABLE_ENV && process.env[DISABLE_ENV]) return;\n", 1)
 }
 
 // jsFileOwned reports whether body is a file gig wrote for tool.

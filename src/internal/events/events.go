@@ -181,7 +181,11 @@ func EventPath(def *clis.Definition) (string, error) {
 	if def.Events == nil {
 		return "", fmt.Errorf("CLI %q has no lifecycle events", def.Name)
 	}
-	path, err := clis.ExpandSkillDir(def.Events.Path)
+	return expandEventPath(def.Events.Path)
+}
+
+func expandEventPath(raw string) (string, error) {
+	path, err := clis.ExpandSkillDir(raw)
 	if err != nil {
 		return "", err
 	}
