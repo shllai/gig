@@ -193,6 +193,7 @@ func TestValidate_Discover(t *testing.T) {
 	cases := []struct {
 		name, body, wantErr string
 	}{
+		{"reader acp", "start: [a]\ndiscover: { reader: acp }\n", ""},
 		{"reader claude", "start: [a]\ndiscover: { reader: claude }\n", ""},
 		{"reader codex", "start: [a]\ndiscover: { reader: codex }\n", ""},
 		{"reader kimi", "start: [a]\ndiscover: { reader: kimi }\n", ""},
@@ -200,7 +201,7 @@ func TestValidate_Discover(t *testing.T) {
 		{"argv", "start: [a]\ndiscover: { argv: [mycli, models, --json] }\n", ""},
 		{"explicitly none", "start: [a]\ndiscover: {}\n", ""},
 		{"both keys", "start: [a]\ndiscover: { reader: codex, argv: [a] }\n", "discover"},
-		{"unknown reader", "start: [a]\ndiscover: { reader: x }\n", `discover.reader "x" is not a known reader (known: agy, claude, codex, kimi, pi)`},
+		{"unknown reader", "start: [a]\ndiscover: { reader: x }\n", `discover.reader "x" is not a known reader (known: acp, agy, claude, codex, kimi, pi)`},
 		{"empty argv", "start: [a]\ndiscover: { argv: [] }\n", "discover.argv"},
 		{"empty first element", "start: [a]\ndiscover: { argv: ['', b] }\n", "discover.argv"},
 		{"placeholder in argv", "start: [a]\ndiscover: { argv: [a, '{model}'] }\n", "{model}"},

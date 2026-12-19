@@ -19,6 +19,7 @@ type whoResult struct {
 	Command    struct {
 		Start  []string `json:"start"`
 		Run    []string `json:"run"`
+		ACP    []string `json:"acp"`
 		Prompt string   `json:"prompt"`
 	} `json:"command"`
 	Env map[string]string `json:"env"`
@@ -28,6 +29,7 @@ type whoResult struct {
 		Approval []string `json:"approval"`
 		Resume   bool     `json:"resume"`
 		Fork     bool     `json:"fork"`
+		ACP      bool     `json:"acp"`
 		Native   bool     `json:"native"`
 	} `json:"can"`
 	Approval    string `json:"approval"`
@@ -915,4 +917,48 @@ func TestAlias_RunThinkDoesNotReadStdin(t *testing.T) {
 	assertNameError(t, runEnv(t, o, "run", "think"), 2, "",
 		`unknown role "think"; did you mean "session"? ("think" is a gig shorthand)`)
 	f.wantNotRun()
+}
+
+func TestWho_CommandACPAndCanACP(t *testing.T) {
+	env, _ := whoJSON(t, opts{}, "worker", "-c", "opencode")
+	if !env.Result.Can.ACP {
+		t.Error("opencode can.acp = false, want true")
+	}
+	if want := []string{"opencode", "acp"}; !reflect.DeepEqual(env.Result.Command.ACP, want) {
+		t.Errorf("opencode command.acp = %v, want %v", env.Result.Command.ACP, want)
+	}
+
+	env, _ = whoJSON(t, opts{}, "worker", "-c", "claude")
+	if !env.Result.Can.ACP || !reflect.DeepEqual(env.Result.Command.ACP, []string{"claude-agent-acp"}) {
+		t.Errorf("claude can.acp=%v command.acp=%v", env.Result.Can.ACP, env.Result.Command.ACP)
+	}
+
+	// User CLI without acp omits command.acp and sets can.acp to false.
+	home := t.TempDir()
+	writeCLI(t, home, "plain", "description: plain\nstart: [plain]\n")
+	env, r := whoJSON(t, opts{home: home}, "worker", "-c", "plain")
+	if env.Result.Can.ACP || len(env.Result.Command.ACP) != 0 {
+		t.Errorf("plain can.acp=%v command.acp=%v, want false/empty", env.Result.Can.ACP, env.Result.Command.ACP)
+	}
+	var raw struct {
+		Result struct {
+			Command map[string]any `json:"command"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(r.stdout), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := raw.Result.Command["acp"]; ok {
+		t.Errorf("plain command JSON must omit acp when can.acp is false: %s", r.stdout)
+	}
+
+	// Human `gig who` remains 9 lines.
+	human := runEnv(t, opts{}, "who", "worker", "-c", "opencode")
+	if human.exit != 0 || human.stderr != "" {
+		t.Fatalf("human who: exit %d, stderr %q", human.exit, human.stderr)
+	}
+	lines := strings.Split(strings.TrimRight(human.stdout, "\n"), "\n")
+	if len(lines) != 9 {
+		t.Errorf("human who line count = %d, want 9:\n%s", len(lines), human.stdout)
+	}
 }
