@@ -97,9 +97,9 @@ Each CLI stats parser (`claude`, `codex`, `pi`, `agy`, `copilot`, `opencode`, `k
 ### Phase 1: Part 1 — Cumulative Session Stats & Offline Cost (TDD)
 
 - [x] T001 Write failing unit and binary tests (`test:` commit first per Constitution IX) for `SessionStats`, offline family pricing, streaming scan bounds, all 7 CLI multi-turn cumulative parsers + legacy `gemini`, secret-leak prevention, and 2-line human rendering in `src/internal/chats/stats_test.go`, `src/internal/render/render_test.go`, and `src/cmd/gig/chat_stats_test.go` <!-- R1, R2, R3, R4, R5 -->
-- [ ] T002 Implement `src/internal/chats/pricing.go` (offline USD/MTok model-family pricing table & per-turn cost aggregator) <!-- R4 -->
-- [ ] T003 Implement `SessionStats`, bounded streaming line scanner (`128 MiB` / `16 MiB` line guard / `2 MiB` tail fallback), and cumulative accumulation across `src/internal/chats/stats.go`, `stats_claude.go`, `stats_codex.go`, `stats_pi.go`, `stats_gemini.go`, `stats_copilot.go`, `stats_opencode.go`, and `stats_kimi.go` <!-- R1, R2, R3, R4 -->
-- [ ] T004 Update `render.ChatStats` in `src/internal/render/render.go` and help text in `src/cmd/gig/chat.go`, verify all Part 1 tests pass, and commit Part 1 implementation <!-- R1, R5 -->
+- [x] T002 Implement `src/internal/chats/pricing.go` (offline USD/MTok model-family pricing table & per-turn cost aggregator) <!-- R4 -->
+- [x] T003 Implement `SessionStats`, bounded streaming line scanner (`128 MiB` / `16 MiB` line guard / `2 MiB` tail fallback), and cumulative accumulation across `src/internal/chats/stats.go`, `stats_claude.go`, `stats_codex.go`, `stats_pi.go`, `stats_gemini.go`, `stats_copilot.go`, `stats_opencode.go`, and `stats_kimi.go` <!-- R1, R2, R3, R4 -->
+- [x] T004 Update `render.ChatStats` in `src/internal/render/render.go` and help text in `src/cmd/gig/chat.go`, verify all Part 1 tests pass, and commit Part 1 implementation <!-- R1, R5 -->
 
 ### Phase 2: Part 2 — `quota:` Definition Key, `src/internal/quota/` & `gig quota` (TDD)
 

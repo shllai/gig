@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sahil87/gig/internal/clis"
 )
 
 const statsMarker = "ZZCHATSECRETZZ"

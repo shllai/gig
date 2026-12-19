@@ -3,9 +3,11 @@ package render
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -292,9 +294,9 @@ func ChatList(rows []chats.Row, truncated bool, limit int) string {
 	return out
 }
 
-// ChatStats renders one `gig chat stats` line: the chat, the window used (over
-// the capacity and its percentage when known), the turn's output tokens,
-// model, effort and tps when known, and when it was observed. Fields from a
+// ChatStats renders `gig chat stats`: line 1 holds the latest turn's context
+// occupancy, and when cumulative session stats are available, line 2 summarizes
+// session-wide turns, tokens, duration and estimated cost. Fields from a
 // transcript are escaped like any other cell.
 func ChatStats(s chats.Stats) string {
 	used := strconv.Itoa(s.UsedTokens)
@@ -315,7 +317,48 @@ func ChatStats(s chats.Stats) string {
 		parts = append(parts, "tps="+strconv.FormatFloat(*s.TPS, 'f', -1, 64))
 	}
 	parts = append(parts, EscapeCell(s.ObservedAt))
+	line1 := strings.Join(parts, "  ")
+	if s.Session == nil {
+		return line1
+	}
+	return line1 + "\n" + formatSessionStats(s.Session)
+}
+
+func formatSessionStats(sess *chats.SessionStats) string {
+	parts := []string{
+		"session",
+		fmt.Sprintf("turns=%d", sess.Turns),
+		fmt.Sprintf("in=%d", sess.InputTokens),
+		fmt.Sprintf("out=%d", sess.OutputTokens),
+	}
+	if sess.CacheReadTokens > 0 {
+		parts = append(parts, fmt.Sprintf("cache_read=%d", sess.CacheReadTokens))
+	}
+	if sess.CacheWriteTokens > 0 {
+		parts = append(parts, fmt.Sprintf("cache_write=%d", sess.CacheWriteTokens))
+	}
+	if sess.DurationMs != nil {
+		parts = append(parts, "duration="+formatDurationMs(*sess.DurationMs))
+	}
+	if sess.EstimatedCostUSD != nil {
+		parts = append(parts, "cost="+formatCostUSD(*sess.EstimatedCostUSD))
+	}
 	return strings.Join(parts, "  ")
+}
+
+func formatDurationMs(ms int64) string {
+	if ms < 1000 {
+		return fmt.Sprintf("%dms", ms)
+	}
+	sec := int64(math.Round(float64(ms) / 1000))
+	return (time.Duration(sec) * time.Second).String()
+}
+
+func formatCostUSD(v float64) string {
+	if v > 0 && v < 0.01 {
+		return fmt.Sprintf("$%.4f", v)
+	}
+	return fmt.Sprintf("$%.2f", v)
 }
 
 // ChatExport renders `gig chat export`: one line with the snapshot id, path,

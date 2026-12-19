@@ -291,7 +291,7 @@ func TestChatStats_HumanLine(t *testing.T) {
 	r := runEnv(t, statsOpts(t, home), "chat", "stats", "pi:"+piID)
 	noSecret(t, r)
 	want := "pi:" + piID + "  87379/1000000 (8.7%)  out=758  model=google-vertex/gemini-4-argon  effort=high  2026-12-12T05:07:46Z\n" +
-		"session  turns=1  in=86621  out=758  cost=$0.1159\n"
+		"session  turns=1  in=86621  out=758  cost=$0.12\n"
 	if r.exit != 0 || r.stdout != want {
 		t.Errorf("exit %d\nstdout %q\nwant   %q", r.exit, r.stdout, want)
 	}

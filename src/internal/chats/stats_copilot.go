@@ -9,41 +9,57 @@ type copilotStatsLine struct {
 			InputTokens        int     `json:"inputTokens"`
 			OutputTokens       int     `json:"outputTokens"`
 			ReasoningTokens    int     `json:"reasoningTokens"`
+			CacheReadTokens    int     `json:"cacheReadTokens"`
+			CacheWriteTokens   int     `json:"cacheWriteTokens"`
 			MaxPromptTokens    int     `json:"maxPromptTokens"`
 			Duration           float64 `json:"duration"`
 			TimeToFirstTokenMs float64 `json:"timeToFirstTokenMs"`
+			Cost               float64 `json:"cost"`
 		} `json:"usage"`
 	} `json:"data"`
 }
 
-// parseCopilotStats reads an events log: the latest session.usage_record. The
-// record names the prompt capacity and its own timing, so it needs nothing
-// else.
-func parseCopilotStats(data []byte) (measurement, bool) {
-	var m measurement
-	var have bool
-	forEachLine(data, func(line []byte) {
-		var l copilotStatsLine
-		if !decodeLine(line, &l) || l.Type != "session.usage_record" || l.Data.Usage == nil {
-			return
-		}
-		u := l.Data.Usage
-		used := u.InputTokens + u.OutputTokens
-		if used <= 0 {
-			return
-		}
-		out := u.OutputTokens + u.ReasoningTokens
-		m = measurement{
-			Model:      u.Model,
-			Used:       used,
-			Capacity:   max(u.MaxPromptTokens, 0),
-			Output:     intPtr(out),
-			TPS:        tokensPerSecond(out, copilotGenerationSeconds(u.Duration, u.TimeToFirstTokenMs)),
-			ObservedAt: parseTime(l.Timestamp),
-		}
-		have = true
-	})
-	return m, have
+type copilotStatsScanner struct {
+	m    measurement
+	have bool
+	acc  sessionAccum
+}
+
+func newCopilotStatsScanner() *copilotStatsScanner { return &copilotStatsScanner{} }
+
+func (s *copilotStatsScanner) Feed(line []byte) {
+	var l copilotStatsLine
+	if !decodeLine(line, &l) {
+		return
+	}
+	ts := parseTime(l.Timestamp)
+	s.acc.observeTS(ts)
+	if l.Type != "session.usage_record" || l.Data.Usage == nil {
+		return
+	}
+	u := l.Data.Usage
+	used := u.InputTokens + u.OutputTokens
+	if used <= 0 {
+		return
+	}
+	out := u.OutputTokens + u.ReasoningTokens
+	s.m = measurement{
+		Model:      u.Model,
+		Used:       used,
+		Capacity:   max(u.MaxPromptTokens, 0),
+		Output:     intPtr(out),
+		TPS:        tokensPerSecond(out, copilotGenerationSeconds(u.Duration, u.TimeToFirstTokenMs)),
+		ObservedAt: ts,
+	}
+	s.have = true
+	s.acc.addTurn(u.Model, u.InputTokens, out, u.CacheReadTokens, u.CacheWriteTokens, u.Cost, u.Duration)
+}
+
+func (s *copilotStatsScanner) Finish() (measurement, *SessionStats, bool) {
+	if !s.have {
+		return measurement{}, nil, false
+	}
+	return s.m, s.acc.build(), true
 }
 
 // copilotGenerationSeconds is the time spent generating: the request duration

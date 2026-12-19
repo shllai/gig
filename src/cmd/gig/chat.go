@@ -237,21 +237,23 @@ func chatStatsCmd() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "stats <cli>:<id>",
-		Short: "Print how full an agent CLI's chat context is",
-		Long: `Print the context window the latest turn of one chat occupied: tokens used,
-the window's capacity when known, the output tokens of that turn, its model and
-effort when known, its generation speed (tps) when the CLI records timing, and
-when it was observed. The reference is <cli>:<id>, checked in the order chat
-path checks it.
+		Short: "Print context occupancy and cumulative session stats for one chat",
+		Long: `Print the context window the latest turn of one chat occupied (tokens used,
+the window's capacity when known, output tokens, model, effort, generation speed
+tps, and timestamp) plus cumulative session totals across all turns (turns,
+input/output/cache tokens, duration, and estimated USD cost when determinable).
+The reference is <cli>:<id>, checked in the order chat path checks it.
 
-Only a bounded tail of the chat is read, and only its token, model, effort and
-timing fields: gig never prints, copies or caches what the conversation says
-(Principle X). used is the latest request's window, not a session total. The
-JSON capacity_source is reported for the session's own window, catalog for an
-exact model capacity, or inferred for a predecessor or line default. Both
-capacity fields are null when the window is unknown. A chat with no assistant
-turn yet, or whose last event was a compaction, rollback or model change, has no
-current measurement.
+Regular transcripts up to 128 MiB are streamed line-by-line (larger files fall
+back to a 2 MiB tail without session totals), decoding only token, model,
+effort, cost and timing fields: gig never prints, copies or caches what the
+conversation says (Principle X). used_tokens is the latest request's window, not
+a session total; session holds cumulative totals. The JSON capacity_source is
+reported for the session's own window, catalog for an exact model capacity, or
+inferred for a predecessor or line default. cost_source is transcript for native
+transcript cost, family_table for offline model-family estimates, or null when
+unknown. A chat with no assistant turn yet, or whose last event was a
+compaction, rollback or model change, has no current measurement.
 
 Exit codes: 0 a measurement was found, 1 the chat was not found, the CLI cannot
 locate chats or the chat has no current measurement, 2 a malformed reference,
