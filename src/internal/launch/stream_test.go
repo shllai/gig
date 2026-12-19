@@ -120,7 +120,7 @@ func TestStreamCLI_UTF8BoundarySafeChunkingAndStderrExit(t *testing.T) {
 	script := filepath.Join(dir, "agentx")
 	body := `#!/bin/sh
 printf '\360\237'
-sleep 0.05
+/bin/sleep 0.05
 printf '\232\200 héllo\n'
 printf 'child err\n' >&2
 exit 7
