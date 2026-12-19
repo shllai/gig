@@ -929,7 +929,7 @@ func TestClisShow_HumanForm(t *testing.T) {
 	if first := strings.SplitN(r.stdout, "\n", 2)[0]; first != "# kimi (shipped)" {
 		t.Errorf("first line = %q", first)
 	}
-	for _, want := range []string{"start:", "- --auto", "prompt: flag:-p", "{model}", "skill_prefix:"} {
+	for _, want := range []string{"start:", "- '{approval}'", "approval:", "- --auto", "prompt: flag:-p", "{model}", "skill_prefix:"} {
 		if !strings.Contains(r.stdout, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, r.stdout)
 		}

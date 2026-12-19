@@ -303,7 +303,7 @@ func TestComplete_RoleShorthand(t *testing.T) {
 	checkCompletion(t, o, nil, ":4", "sesion", "-c", "")
 	checkCompletion(t, o, []string{"gpt-5.6-luna", "gpt-5.6-sol", "gpt-6.3-astra"}, ":4", "--cli=codex", "review", "--model", "")
 	checkCompletionRequest(t, o, "__completeNoDesc", clis, ":4", "review", "-c", "")
-	checkCompletionRequest(t, o, "__completeNoDesc", []string{"--cli", "--effort", "--fork", "--help", "--json", "--model", "--preset", "--resume"}, ":4", "review", "--")
+	checkCompletionRequest(t, o, "__completeNoDesc", []string{"--approval", "--cli", "--effort", "--fork", "--help", "--json", "--model", "--preset", "--resume"}, ":4", "review", "--")
 	writeRoles(t, m.home, "test", "roles: {models: {}, triage: {}}\n")
 	checkCompletion(t, o, clis, ":4", "models", "")
 	checkCompletion(t, o, clis, ":4", "triage", "-c", "")
@@ -334,7 +334,7 @@ func TestComplete_AlreadyTypedOverrides(t *testing.T) {
 	checkCompletion(t, o, nil, ":0", "run", "fast", "--", "-ccodex", "-m", "-p")
 	checkCompletion(t, o, nil, ":4", "-v", "-")
 	checkCompletionRequest(t, o, "__completeNoDesc",
-		[]string{"--all", "--cli", "-c", "--effort", "-e", "--fork", "--help", "-h", "--json", "--model", "-m", "--preset", "-p", "--resume"},
+		[]string{"--all", "--approval", "--cli", "-c", "--effort", "-e", "--fork", "--help", "-h", "--json", "--model", "-m", "--preset", "-p", "--resume"},
 		":4", "who", "-")
 }
 

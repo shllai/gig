@@ -23,12 +23,14 @@ type whoResult struct {
 	} `json:"command"`
 	Env map[string]string `json:"env"`
 	Can struct {
-		Run    bool     `json:"run"`
-		Effort []string `json:"effort"`
-		Resume bool     `json:"resume"`
-		Fork   bool     `json:"fork"`
-		Native bool     `json:"native"`
+		Run      bool     `json:"run"`
+		Effort   []string `json:"effort"`
+		Approval []string `json:"approval"`
+		Resume   bool     `json:"resume"`
+		Fork     bool     `json:"fork"`
+		Native   bool     `json:"native"`
 	} `json:"can"`
+	Approval    string `json:"approval"`
 	SkillPrefix string `json:"skill_prefix"`
 	Chat        string `json:"chat"`
 	StartPrompt string `json:"start_prompt"`
@@ -321,7 +323,7 @@ func TestWho_EnvelopeShape(t *testing.T) {
 		{Layer: "config", Set: map[string]string{}},
 		{Layer: "repo", Set: map[string]string{}},
 		{Layer: "preset", Name: "claude", Set: map[string]string{"cli": "claude"}},
-		{Layer: "cli", Name: "codex", Set: map[string]string{"model": "gpt-5.6-sol", "effort": "xhigh"}},
+		{Layer: "cli", Name: "codex", Set: map[string]string{"model": "gpt-5.6-sol", "effort": "xhigh", "approval": "bypass"}},
 	}
 	if !reflect.DeepEqual(env.Sources, want) {
 		t.Errorf("sources = %+v\nwant     %+v", env.Sources, want)
@@ -427,8 +429,8 @@ func TestWho_HumanLayout(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", r.exit, r.stderr)
 	}
 	lines := strings.Split(strings.TrimRight(r.stdout, "\n"), "\n")
-	if len(lines) != 8 {
-		t.Fatalf("want 8 lines, got %d:\n%s", len(lines), r.stdout)
+	if len(lines) != 9 {
+		t.Fatalf("want 9 lines, got %d:\n%s", len(lines), r.stdout)
 	}
 	cols := []struct{ field, value, source string }{
 		{"role", "review", "shipped"},
@@ -437,6 +439,7 @@ func TestWho_HumanLayout(t *testing.T) {
 		{"model", "gpt-5.6-sol", "cli codex"},
 		{"effort", "xhigh", "cli codex"},
 		{"prompt", "stdin", "cli codex"},
+		{"approval", "bypass", "cli codex"},
 	}
 	sourceCol := -1
 	for i, c := range cols {
@@ -452,11 +455,11 @@ func TestWho_HumanLayout(t *testing.T) {
 			t.Errorf("line %d: source starts at column %d, others at %d (columns must align)", i, idx, sourceCol)
 		}
 	}
-	if want := "start    codex --dangerously-bypass-approvals-and-sandbox -m gpt-5.6-sol -c model_reasoning_effort=xhigh"; lines[6] != want {
-		t.Errorf("start line = %q\nwant        %q", lines[6], want)
+	if want := "start      codex --dangerously-bypass-approvals-and-sandbox -m gpt-5.6-sol -c model_reasoning_effort=xhigh"; lines[7] != want {
+		t.Errorf("start line = %q\nwant        %q", lines[7], want)
 	}
-	if want := "run      codex exec --dangerously-bypass-approvals-and-sandbox -m gpt-5.6-sol -c model_reasoning_effort=xhigh"; lines[7] != want {
-		t.Errorf("run line = %q\nwant       %q", lines[7], want)
+	if want := "run        codex exec --dangerously-bypass-approvals-and-sandbox -m gpt-5.6-sol -c model_reasoning_effort=xhigh"; lines[8] != want {
+		t.Errorf("run line = %q\nwant       %q", lines[8], want)
 	}
 }
 
