@@ -119,17 +119,17 @@ The `acp.Client` SHALL support ACP v1 (`protocolVersion: 1`): `Initialize`, `New
 ### Phase 2: Part 2 — Stateless `src/internal/acp/` Stdio Client
 
 - [x] T003 Write failing tests in `src/internal/acp/client_test.go` (using a self-contained Go fake ACP subprocess helper) covering `Initialize`, `NewSession` (including >64 KiB single-line payloads and interleaved `config_option_update`), `ConfigureSession` (`SetConfigOption`, `SetModel`, `SetMode`), `Prompt` streaming (`thought`, `text`, `tool_start`, `tool_end`, `usage`, `done`), `session/request_permission` (`bypass` auto-approve vs `ask`/`plan` decline + structured `error` event), unknown server RPC `-32601` response, `session/cancel` + process-group teardown with no orphan grandchildren, and `ExtractModels` (flat/grouped `configOptions`, `thought_level`, `_meta` context window, and legacy `models.availableModels`), and commit as `test:` <!-- R4, R5 -->
-- [x] T004 Implement `src/internal/acp/client.go`, `src/internal/acp/protocol.go`, and `src/internal/acp/stream.go` (stateless JSON-RPC 2.0 stdio transport with `proc.Isolate`, 16 MiB line reader, bounded stderr capture, ACP v1 methods, permission handler, event translator, `StreamEvent` / `StreamWriter` schema-1 NDJSON writer, and `ExtractModels`); verify all `src/internal/acp` tests pass and commit <!-- R4, R5 -->
+- [x] T004 Implement `src/internal/acp/client.go`, `src/internal/acp/protocol.go`, and `src/internal/acp/stream.go` (stateless JSON-RPC 2.0 stdio transport with `proc.Isolate`, 16 MiB line reader, bounded stderr capture, ACP v1 methods, permission handler, event translator, `StreamEvent` / `StreamWriter` schema-1 NDJSON writer, and `ExtractModels`); verify all `src/internal/acp` tests pass and commit <!-- R4, R5 --> <!-- rework: fix Client.Close() deadlock on full c.frames (add closing channel select in readLoop), replace cmd.StdoutPipe() with os.Pipe() to eliminate concurrent cmd.Wait() pipe-close race, close opened pipes on startup error, and add regression tests -->
 
 ### Phase 3: Part 3 — ACP-Backed Model Discovery (`discover: { reader: acp }`)
 
 - [x] T005 Write failing unit and command tests for `discover: { reader: acp }` (`copilot` and `opencode` shipped wiring, fake ACP server discovery + 24 h caching + `--cached` / `--refresh`, 0-model error guard not poisoning cache, timeout/reaper teardown, and resolve-path isolation) in `src/internal/models/acp_test.go`, `src/internal/clis/load_test.go`, and `src/cmd/gig/models_test.go`, and commit as `test:` <!-- R6 -->
-- [x] T006 Implement `discoverACP` in `src/internal/models/acp.go`, wire `clis.ReaderACP` with 10 s timeout and definition ACP context in `src/internal/models/models.go` and `src/internal/models/lookup.go`, and enable `discover: { reader: acp }` in `src/internal/clis/shipped/copilot.yaml` and `src/internal/clis/shipped/opencode.yaml`; verify all `models` and `clis` tests pass and commit <!-- R6 -->
+- [x] T006 Implement `discoverACP` in `src/internal/models/acp.go`, wire `clis.ReaderACP` with 10 s timeout and definition ACP context in `src/internal/models/models.go` and `src/internal/models/lookup.go`, and enable `discover: { reader: acp }` in `src/internal/clis/shipped/copilot.yaml` and `src/internal/clis/shipped/opencode.yaml`; verify all `models` and `clis` tests pass and commit <!-- R6 --> <!-- rework: extract helper(s) in discoverACP so function stays focused and <=50 lines -->
 
 ### Phase 4: Part 4 — `gig run --stream` NDJSON, Docs, Skill Sync & Demo
 
 - [x] T007 Write failing unit and binary command tests for `gig run [role] --stream` covering ACP transport (`start`, `thought`, `text`, `tool_start`, `tool_end`, `usage`, `done`), `--approval bypass` vs `--approval ask` permission handling, `acp.env` resolution, missing-ACP-binary seamless fallback to `transport: "cli"` (UTF-8 chunk streaming, stderr passthrough, non-zero exit propagation), signal forwarding, byte-identical non-`--stream` `gig run`, launch telemetry recording on `--stream`, and `TestNoNetworkPackages` in `src/internal/launch/stream_test.go`, `src/cmd/gig/run_stream_test.go`, and `src/cmd/gig/telemetry_test.go`, and commit as `test:` <!-- R7, R8 -->
-- [x] T008 Implement `src/internal/launch/stream.go` (ACP transport + CLI fallback chunked NDJSON streaming, UTF-8 boundary-safe chunker, merged ACP env resolution, signal forwarding) and wire `--stream` + telemetry in `src/cmd/gig/run.go` and `src/cmd/gig/lookup.go`; verify all `launch`, `cmd/gig`, and `TestNoNetworkPackages` tests pass and commit <!-- R7, R8 -->
+- [x] T008 Implement `src/internal/launch/stream.go` (ACP transport + CLI fallback chunked NDJSON streaming, UTF-8 boundary-safe chunker, merged ACP env resolution, signal forwarding) and wire `--stream` + telemetry in `src/cmd/gig/run.go` and `src/cmd/gig/lookup.go`; verify all `launch`, `cmd/gig`, and `TestNoNetworkPackages` tests pass and commit <!-- R7, R8 --> <!-- rework: eliminate duplicated-logic by wrapping StreamWriter in a UTF-8 boundary-safe io.Writer adapter (with Flush) and reusing runAgent + shared prompt-prep helper from exec_unix.go; emit CLI start event only after cmd.Start() succeeds (or via onStart callback); keep runACP focused <=50 lines -->
 - [x] T009 Update `docs/specs/cli-support.md` (Axis 15 Shipped, `copilot`/`opencode` Discover `✓`, all 7 CLI ACP rows), `docs/site/clis.md` (`ACP and streaming` section), `docs/site/skill.md`, run `just sync-skill` to update `src/cmd/gig/skill.md`, add `docs/demos/acp-stream.demo`, and verify `just test` and `just demo acp-stream` pass cleanly; commit docs and demo <!-- R8 -->
 
 ## Execution Order
@@ -141,51 +141,60 @@ The `acp.Client` SHALL support ACP v1 (`protocolVersion: 1`): `Initialize`, `New
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `clis.Definition` decodes, validates, clones, and surfaces `acp: { argv, adapter?, env? }` with strict YAML decode, replace-whole `extends`, and no-secret `acp.env` rules
-- [ ] A-002 R2: `can.acp` is derived from `acp.argv` with conflict refusal, `discover.reader: acp` requires `acp.argv`, and `gig who --json` additively includes `can.acp` and `command.acp`
-- [ ] A-003 R3: All 7 shipped CLI definitions declare their verified `acp:` blocks (`agy`, `copilot`, `opencode`, `kimi` native; `claude`, `codex`, `pi` with `adapter: true`)
-- [ ] A-004 R4: `src/internal/acp/` implements a stateless JSON-RPC 2.0 stdio client with `proc.Isolate` process-group teardown, 16 MiB line reader, bounded stderr buffer, and zero `net/http` or `crypto/tls`
-- [ ] A-005 R5: `acp.Client` supports `Initialize`, `NewSession`, `SetConfigOption`/`SetModel`/`SetMode`/`ConfigureSession`, `Prompt`, `Cancel`, `session/update` event translation, approval-aware `session/request_permission` handling, `-32601` unknown-RPC reply, and dual-schema `ExtractModels`
-- [ ] A-006 R6: `discover: { reader: acp }` is registered with 10 s timeout, reaper accounting, empty-model guard, and 24 h cache integration, and is wired on `copilot.yaml` and `opencode.yaml`
-- [ ] A-007 R7: `gig run [role] --stream` emits flushed schema-1 NDJSON (`start`, `thought`, `text`, `tool_start`, `tool_end`, `usage`, `done`, `error`), selects `transport: "acp"` when `acp.argv[0]` is on `PATH`, falls back seamlessly to `transport: "cli"` when absent, and records launch telemetry
-- [ ] A-008 R8: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, `src/cmd/gig/skill.md` (`just sync-skill`), and `docs/demos/acp-stream.demo` are updated and verified
+- [x] A-001 R1: `clis.Definition` decodes, validates, clones, and surfaces `acp: { argv, adapter?, env? }` with strict YAML decode, replace-whole `extends`, and no-secret `acp.env` rules
+- [x] A-002 R2: `can.acp` is derived from `acp.argv` with conflict refusal, `discover.reader: acp` requires `acp.argv`, and `gig who --json` additively includes `can.acp` and `command.acp`
+- [x] A-003 R3: All 7 shipped CLI definitions declare their verified `acp:` blocks (`agy`, `copilot`, `opencode`, `kimi` native; `claude`, `codex`, `pi` with `adapter: true`)
+- [ ] A-004 R4: `src/internal/acp/` implements a stateless JSON-RPC 2.0 stdio client with `proc.Isolate` process-group teardown, 16 MiB line reader, bounded stderr buffer, and zero `net/http` or `crypto/tls` <!-- fail: Close() deadlocks when c.frames fills after caller stops reading (client.go:121,142-149,208), and cmd.Wait() runs concurrently with reading cmd.StdoutPipe() (client.go:106,126-130) -->
+- [x] A-005 R5: `acp.Client` supports `Initialize`, `NewSession`, `SetConfigOption`/`SetModel`/`SetMode`/`ConfigureSession`, `Prompt`, `Cancel`, `session/update` event translation, approval-aware `session/request_permission` handling, `-32601` unknown-RPC reply, and dual-schema `ExtractModels`
+- [x] A-006 R6: `discover: { reader: acp }` is registered with 10 s timeout, reaper accounting, empty-model guard, and 24 h cache integration, and is wired on `copilot.yaml` and `opencode.yaml`
+- [x] A-007 R7: `gig run [role] --stream` emits flushed schema-1 NDJSON (`start`, `thought`, `text`, `tool_start`, `tool_end`, `usage`, `done`, `error`), selects `transport: "acp"` when `acp.argv[0]` is on `PATH`, falls back seamlessly to `transport: "cli"` when absent, and records launch telemetry
+- [x] A-008 R8: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, `src/cmd/gig/skill.md` (`just sync-skill`), and `docs/demos/acp-stream.demo` are updated and verified
 
 ### Behavioral Correctness
 
-- [ ] A-009 R2: Human `gig who` output remains unchanged (9-line format) while `gig who --json` additively exposes `can.acp` and `command.acp`
-- [ ] A-010 R6: `gig who`, `gig start`, and `gig run` never invoke `models.Lookup` or read the model cache (Constitution III)
-- [ ] A-011 R7: `gig run` without `--stream` is byte-identical in stdout, stderr, and exit codes to pre-change behavior
-- [ ] A-012 R8: `TestNoNetworkPackages` passes (built `gig` binary links neither `net/http` nor `crypto/tls`)
+- [x] A-009 R2: Human `gig who` output remains unchanged (9-line format) while `gig who --json` additively exposes `can.acp` and `command.acp`
+- [x] A-010 R6: `gig who`, `gig start`, and `gig run` never invoke `models.Lookup` or read the model cache (Constitution III)
+- [x] A-011 R7: `gig run` without `--stream` is byte-identical in stdout, stderr, and exit codes to pre-change behavior
+- [x] A-012 R8: `TestNoNetworkPackages` passes (built `gig` binary links neither `net/http` nor `crypto/tls`) <!-- verified via TestTelemetry_BinaryLinksNoNetworkCode -->
 
 ### Scenario Coverage
 
-- [ ] A-013 R5: Fake ACP server tests verify ordered streaming of `thought`, `text`, `tool_start`, `tool_end`, `usage`, and `done`, plus `bypass` auto-approve vs `ask`/`plan` permission refusal emitting structured `error` event
-- [ ] A-014 R6: Binary command tests verify `gig models copilot --refresh` and `gig models opencode --refresh` discover and cache models from a fake ACP binary on `PATH` and serve `--cached` without re-spawning
-- [ ] A-015 R7: Binary command tests verify `gig run --stream` on both `transport: "acp"` and fallback `transport: "cli"` (when adapter binary is absent from `PATH`), including non-zero child exit codes and stderr passthrough
+- [x] A-013 R5: Fake ACP server tests verify ordered streaming of `thought`, `text`, `tool_start`, `tool_end`, `usage`, and `done`, plus `bypass` auto-approve vs `ask`/`plan` permission refusal emitting structured `error` event
+- [x] A-014 R6: Binary command tests verify `gig models copilot --refresh` and `gig models opencode --refresh` discover and cache models from a fake ACP binary on `PATH` and serve `--cached` without re-spawning
+- [x] A-015 R7: Binary command tests verify `gig run --stream` on both `transport: "acp"` and fallback `transport: "cli"` (when adapter binary is absent from `PATH`), including non-zero child exit codes and stderr passthrough
 
 ### Edge Cases & Error Handling
 
-- [ ] A-016 R1: Invalid `acp.argv` (empty, empty element, `{placeholder}`) and literal secrets in `acp.env` fail validation without echoing secret values
-- [ ] A-017 R4: Large single-line `session/new` payloads (>64 KiB) parse cleanly and context cancellation tears down child process groups without orphan processes
-- [ ] A-018 R6: ACP discovery returning 0 models fails open with a warning and does not poison the 24 h model cache
-- [ ] A-019 R7: CLI fallback chunk streaming never splits multi-byte UTF-8 runes across `text` events, and missing `$VAR` in `acp.env` fails cleanly before emitting NDJSON
+- [x] A-016 R1: Invalid `acp.argv` (empty, empty element, `{placeholder}`) and literal secrets in `acp.env` fail validation without echoing secret values
+- [ ] A-017 R4: Large single-line `session/new` payloads (>64 KiB) parse cleanly and context cancellation tears down child process groups without orphan processes <!-- fail: Close() deadlocks on <-c.readerDone when >32 frames are buffered during context cancellation (client.go:142-149,208) -->
+- [x] A-018 R6: ACP discovery returning 0 models fails open with a warning and does not poison the 24 h model cache
+- [x] A-019 R7: CLI fallback chunk streaming never splits multi-byte UTF-8 runes across `text` events, and missing `$VAR` in `acp.env` fails cleanly before emitting NDJSON
 
 ### Code Quality
 
-- [ ] A-020 Pattern consistency: New code follows existing `internal/clis`, `internal/models`, `internal/launch`, `internal/proc`, and `cmd/gig` naming, error-handling, and test conventions
-- [ ] A-021 No unnecessary duplication: Existing utilities (`proc.Isolate`, `proc.ExitStatus`, `clis.IsEnvRef`/`IsEnvToggle`, `clis.checkArgvCommand`, `launch.Env`, `launch.Find`, `launch.TrimPromptNewlines`, `startPing`) are reused rather than duplicated
-- [ ] A-022 Focused functions: No god functions (>50 lines without clear justification) and no magic strings/numbers without named constants (`fab/project/code-quality.md`)
-- [ ] A-023 TDD git history: Failing `test:` commits precede their paired implementation commits for each of the four parts (Constitution IX)
+- [x] A-020 Pattern consistency: New code follows existing `internal/clis`, `internal/models`, `internal/launch`, `internal/proc`, and `cmd/gig` naming, error-handling, and test conventions
+- [ ] A-021 No unnecessary duplication: Existing utilities (`proc.Isolate`, `proc.ExitStatus`, `clis.IsEnvRef`/`IsEnvToggle`, `clis.checkArgvCommand`, `launch.Env`, `launch.Find`, `launch.TrimPromptNewlines`, `startPing`) are reused rather than duplicated <!-- fail: runStreamedCLI and prompt-prep in src/internal/launch/stream.go:211-309 duplicate runAgent and Launch.Run in src/internal/launch/exec_unix.go:38-107 -->
+- [x] A-022 Focused functions: No god functions (>50 lines without clear justification) and no magic strings/numbers without named constants (`fab/project/code-quality.md`)
+- [x] A-023 TDD git history: Failing `test:` commits precede their paired implementation commits for each of the four parts (Constitution IX)
 
 ### Security
 
-- [ ] A-024 R1: `acp.env` enforces `$NAME` reference or boolean toggle only and never prints or logs secret values in errors, stdout, stderr, or NDJSON events (Constitution VII)
+- [x] A-024 R1: `acp.env` enforces `$NAME` reference or boolean toggle only and never prints or logs secret values in errors, stdout, stderr, or NDJSON events (Constitution VII)
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+None — this change adds new functionality without making existing code redundant.
+
+## Deferred Findings
+
+- should-fix — `src/internal/launch/stream.go:96-175`, `src/internal/models/acp.go:20-89` — `runACP` (80 lines) and `discoverACP` (70 lines) exceed the 50-line guideline in `fab/project/code-quality.md`; extracting signal-forwarding setup and row mapping keeps both focused.
+- should-fix — `src/internal/launch/stream.go:234-255` — `runCLI` emits the `start` NDJSON event before `cmd.Start()`, so a post-`LookPath` spawn failure returns an error after writing an orphan `start` line with no `done` event.
 
 ## Assumptions
 

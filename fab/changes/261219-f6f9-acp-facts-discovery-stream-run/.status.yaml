@@ -6,8 +6,8 @@ change_type: feat
 issues: []
 progress:
     intake: done
-    apply: done
-    review: active
+    apply: active
+    review: pending
     hydrate: pending
     ship: pending
     review-pr: pending
@@ -15,7 +15,7 @@ plan:
     generated: true
     task_count: 9
     acceptance_count: 24
-    acceptance_completed: 0
+    acceptance_completed: 21
 confidence:
     certain: 8
     confident: 0
@@ -30,8 +30,8 @@ confidence:
         disambiguation: 88.1
 stage_metrics:
     intake: {started_at: "2026-12-19T19:14:34Z", driver: fab-new, iterations: 1, completed_at: "2026-12-19T19:22:02Z", first_started_at: "2026-12-19T19:14:34Z", active_s: 180}
-    apply: {started_at: "2026-12-19T19:22:02Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T19:48:02Z", first_started_at: "2026-12-19T19:22:02Z", active_s: 1560}
-    review: {started_at: "2026-12-19T19:48:02Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-19T19:48:02Z"}
+    apply: {started_at: "2026-12-19T19:56:48Z", driver: fab-fff, iterations: 2, first_started_at: "2026-12-19T19:22:02Z", active_s: 1560}
+    review: {iterations: 1, first_started_at: "2026-12-19T19:48:02Z", active_s: 526}
 prs: []
 base_branch: main
 change_type_source: explicit
@@ -51,4 +51,4 @@ true_impact:
     computed_at_stage: apply
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-19T19:48:02Z
+last_updated: 2026-12-19T19:56:48Z
