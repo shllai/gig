@@ -1,0 +1,18 @@
+{"action":"enter","driver":"fab-new","event":"stage-transition","stage":"intake","ts":"2026-12-19T19:14:34Z"}
+{"args":"Execute step G5 (acp: facts + stateless internal/acp client + discover: { reader: acp } (copilot, opencode) + gig run --stream NDJSON) of the plan at /home/ubuntu/code/shllai/gig/fab/plans/sahil/26-12-19-gig-cli-facts-v2.md.","cmd":"fab-new","event":"command","ts":"2026-12-19T19:14:34Z"}
+{"delta":"+5.0","event":"confidence","score":5,"trigger":"calc-score","ts":"2026-12-19T19:17:06Z"}
+{"delta":"+0.0","event":"confidence","score":5,"trigger":"calc-score","ts":"2026-12-19T19:17:34Z"}
+{"action":"exit","duration_s":180,"event":"stage-transition","stage":"intake","state":"ready","ts":"2026-12-19T19:17:34Z"}
+{"cmd":"fab-fff","event":"command","ts":"2026-12-19T19:21:45Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"apply","ts":"2026-12-19T19:22:02Z"}
+{"action":"start","cli":"pi","effort":"high","event":"dispatch","kind":"fresh","model":"google-vertex/gemini-4-hydrogen","run":"e54603f4","rung":"pane","stage":"apply","ts":"2026-12-19T19:24:03Z"}
+{"action":"done","event":"task","task":"T001","ts":"2026-12-19T19:30:08Z"}
+{"action":"done","event":"task","task":"T002","ts":"2026-12-19T19:31:22Z"}
+{"action":"done","event":"task","task":"T003","ts":"2026-12-19T19:32:45Z"}
+{"action":"done","event":"task","task":"T004","ts":"2026-12-19T19:34:13Z"}
+{"action":"done","event":"task","task":"T005","ts":"2026-12-19T19:35:16Z"}
+{"action":"done","event":"task","task":"T006","ts":"2026-12-19T19:36:31Z"}
+{"action":"done","event":"task","task":"T007","ts":"2026-12-19T19:37:40Z"}
+{"action":"done","event":"task","task":"T008","ts":"2026-12-19T19:39:20Z"}
+{"action":"done","event":"task","task":"T009","ts":"2026-12-19T19:47:40Z"}
+{"action":"end","cli":"pi","duration_s":1420,"effort":"high","event":"dispatch","kind":"fresh","model":"google-vertex/gemini-4-hydrogen","run":"e54603f4","rung":"pane","stage":"apply","state":"done","ts":"2026-12-19T19:47:43Z"}
