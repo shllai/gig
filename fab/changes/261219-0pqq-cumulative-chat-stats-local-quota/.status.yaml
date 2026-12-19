@@ -1,0 +1,58 @@
+id: 0pqq
+name: 261219-0pqq-cumulative-chat-stats-local-quota
+created: 2026-12-19T20:27:17Z
+created_by: sahil-noon
+change_type: feat
+issues: []
+progress:
+    intake: done
+    apply: done
+    review: done
+    hydrate: done
+    ship: done
+    review-pr: pending
+plan:
+    generated: true
+    task_count: 9
+    acceptance_count: 21
+    acceptance_completed: 21
+confidence:
+    certain: 5
+    confident: 3
+    tentative: 0
+    unresolved: 0
+    score: 4.9
+    fuzzy: true
+    dimensions:
+        signal: 80.0
+        reversibility: 88.1
+        competence: 82.5
+        disambiguation: 77.5
+stage_metrics:
+    intake: {started_at: "2026-12-19T20:27:17Z", driver: fab-new, iterations: 1, completed_at: "2026-12-19T20:34:27Z", first_started_at: "2026-12-19T20:27:17Z", active_s: 158}
+    apply: {started_at: "2026-12-19T20:34:27Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:52:34Z", first_started_at: "2026-12-19T20:34:27Z", active_s: 1087}
+    review: {started_at: "2026-12-19T20:52:34Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T21:00:55Z", first_started_at: "2026-12-19T20:52:34Z", active_s: 501}
+    hydrate: {started_at: "2026-12-19T21:00:55Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T21:03:53Z", first_started_at: "2026-12-19T21:00:55Z", active_s: 178}
+    ship: {started_at: "2026-12-19T21:03:53Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T21:06:38Z", first_started_at: "2026-12-19T21:03:53Z", active_s: 165}
+prs:
+    - https://github.com/shllai/gig/pull/76
+base_branch: main
+change_type_source: explicit
+true_impact:
+    added: 3141
+    deleted: 354
+    net: 2787
+    excluding:
+        added: 2375
+        deleted: 306
+        net: 2069
+    tests:
+        added: 959
+        deleted: 17
+        net: 942
+    computed_at: "2026-12-19T21:06:38Z"
+    computed_at_stage: ship
+summary: Add cumulative session stats and offline pricing to gig chat stats across all 7 CLIs, plus local non-secret quota facts and gig quota
+# base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
+# true_impact: lazily created on first stage-finish that computes it (no placeholder here).
+last_updated: 2026-12-19T21:06:38Z

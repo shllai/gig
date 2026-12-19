@@ -44,6 +44,7 @@ type raw struct {
 	ACP          *ACP                 `yaml:"acp"`
 	Auth         *Auth                `yaml:"auth"`
 	Install      *Install             `yaml:"install"`
+	Quota        *Quota               `yaml:"quota"`
 	StartPrompt  string               `yaml:"start_prompt"`
 	Verified     string               `yaml:"verified"`
 }
@@ -232,6 +233,9 @@ func (r raw) validate() error {
 		return err
 	}
 	if err := checkInstall(r.Install); err != nil {
+		return err
+	}
+	if err := checkQuota(r.Quota); err != nil {
 		return err
 	}
 	if err := checkStartPrompt(r.StartPrompt); err != nil {
@@ -810,6 +814,25 @@ func checkDiscover(d *Discover) error {
 		return nil
 	}
 	return checkArgvCommand("discover.argv", d.Argv)
+}
+
+func checkQuota(q *Quota) error {
+	if q == nil {
+		return nil
+	}
+	if (q.Reader == "") == (q.Argv == nil) {
+		return errors.New("quota must set exactly one of reader or argv")
+	}
+	if q.Reader != "" {
+		if !slices.Contains(QuotaReaders, q.Reader) {
+			return fmt.Errorf("quota.reader %q is not a known reader (known: %s)", q.Reader, strings.Join(QuotaReaders, ", "))
+		}
+		return nil
+	}
+	if err := checkArgvCommand("quota.argv", q.Argv); err != nil {
+		return err
+	}
+	return checkNonEmpty("quota.argv", q.Argv)
 }
 
 // checkArgvCommand validates a command list that takes no placeholders. The

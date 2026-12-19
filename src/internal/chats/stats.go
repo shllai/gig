@@ -1,6 +1,7 @@
 package chats
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -8,14 +9,21 @@ import (
 	"io"
 	"math"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/sahil87/gig/internal/clis"
 )
 
-// statsTailLimit bounds how much of a chat file the stats readers look at: the
-// last 2 MiB, which always holds the latest turn's usage record.
-const statsTailLimit = 2 << 20
+const (
+	// statsTailLimit bounds the tail fallback for oversized files (> statsScanLimit).
+	statsTailLimit = 2 << 20
+	// statsScanLimit bounds full streaming scans for cumulative session stats.
+	statsScanLimit = 128 << 20
+	// statsMaxLineBytes bounds one JSONL line during streaming so a pathological
+	// line cannot cause unbounded memory allocation.
+	statsMaxLineBytes = 16 << 20
+)
 
 // statsExport names the parser for an exported chat (opencode), which has no
 // file reader of its own.
@@ -26,21 +34,37 @@ const statsExport = "export"
 // was a compaction, rollback or model change with no turn after it.
 var ErrNoMeasurement = errors.New("no current-window usage measurement yet")
 
+// SessionStats holds cumulative session-wide totals across all turns in a
+// transcript. All fields are numeric/metadata only — never conversation text
+// (Constitution X).
+type SessionStats struct {
+	Turns            int      `json:"turns"`
+	InputTokens      int      `json:"input_tokens"`
+	OutputTokens     int      `json:"output_tokens"`
+	CacheReadTokens  int      `json:"cache_read_tokens"`
+	CacheWriteTokens int      `json:"cache_write_tokens"`
+	DurationMs       *int64   `json:"duration_ms"`
+	EstimatedCostUSD *float64 `json:"estimated_cost_usd"`
+	CostSource       *string  `json:"cost_source"`
+}
+
 // Stats is the `gig chat stats` result: the context window the latest turn of
-// a chat occupied. It carries numbers, a model id, an effort level and a
-// timestamp, never conversation text (Constitution X).
+// a chat occupied, plus optional cumulative session totals. It carries numbers,
+// a model id, an effort level and a timestamp, never conversation text
+// (Constitution X).
 type Stats struct {
-	Chat           string   `json:"chat"`
-	CLI            string   `json:"cli"`
-	ID             string   `json:"id"`
-	Model          *string  `json:"model"`
-	Effort         *string  `json:"effort"`
-	UsedTokens     int      `json:"used_tokens"`
-	CapacityTokens *int     `json:"capacity_tokens"`
-	CapacitySource *string  `json:"capacity_source"`
-	OutputTokens   *int     `json:"output_tokens"`
-	TPS            *float64 `json:"tps"`
-	ObservedAt     string   `json:"observed_at"`
+	Chat           string        `json:"chat"`
+	CLI            string        `json:"cli"`
+	ID             string        `json:"id"`
+	Model          *string       `json:"model"`
+	Effort         *string       `json:"effort"`
+	UsedTokens     int           `json:"used_tokens"`
+	CapacityTokens *int          `json:"capacity_tokens"`
+	CapacitySource *string       `json:"capacity_source"`
+	OutputTokens   *int          `json:"output_tokens"`
+	TPS            *float64      `json:"tps"`
+	ObservedAt     string        `json:"observed_at"`
+	Session        *SessionStats `json:"session,omitempty"`
 }
 
 // measurement is what a per-CLI parser extracts from a transcript. A zero
@@ -56,32 +80,49 @@ type measurement struct {
 	ObservedAt time.Time
 }
 
-// statsParser reads the latest valid measurement out of a transcript's bytes.
-type statsParser func(data []byte) (measurement, bool)
+// statsScanner accumulates latest-turn measurement and cumulative SessionStats
+// in one streaming pass over JSONL lines.
+type statsScanner interface {
+	Feed(line []byte)
+	Finish() (measurement, *SessionStats, bool)
+}
 
-// statsParsers are keyed by the definition's chat.locate.reader, or
-// statsExport for a chat located by export.
-var statsParsers = map[string]statsParser{
-	clis.ChatReaderAgy:     parseGoogleStats,
-	clis.ChatReaderClaude:  parseClaudeStats,
-	clis.ChatReaderCodex:   parseCodexStats,
-	clis.ChatReaderCopilot: parseCopilotStats,
-	clis.ChatReaderGemini:  parseGoogleStats,
-	clis.ChatReaderKimi:    parseKimiStats,
-	clis.ChatReaderPi:      parsePiStats,
-	statsExport:            parseOpencodeStats,
+// scannerFactories are keyed by the definition's chat.locate.reader for JSONL
+// streaming transcripts.
+var scannerFactories = map[string]func() statsScanner{
+	clis.ChatReaderAgy:     func() statsScanner { return newGoogleStatsScanner() },
+	clis.ChatReaderClaude:  func() statsScanner { return newClaudeStatsScanner() },
+	clis.ChatReaderCodex:   func() statsScanner { return newCodexStatsScanner() },
+	clis.ChatReaderCopilot: func() statsScanner { return newCopilotStatsScanner() },
+	clis.ChatReaderGemini:  func() statsScanner { return newGoogleStatsScanner() },
+	clis.ChatReaderKimi:    func() statsScanner { return newKimiStatsScanner() },
+	clis.ChatReaderPi:      func() statsScanner { return newPiStatsScanner() },
 }
 
 func parseStats(reader string, data []byte) (measurement, error) {
-	parse, ok := statsParsers[reader]
-	if !ok {
-		return measurement{}, fmt.Errorf("gig cannot read statistics from %q chats", reader)
+	m, _, err := parseStatsWithSession(reader, data)
+	return m, err
+}
+
+func parseStatsWithSession(reader string, data []byte) (measurement, *SessionStats, error) {
+	if reader == statsExport {
+		m, sess, ok := parseOpencodeFullStats(data)
+		if !ok {
+			return measurement{}, nil, ErrNoMeasurement
+		}
+		return m, sess, nil
 	}
-	m, ok := parse(data)
+	newScanner, ok := scannerFactories[reader]
 	if !ok {
-		return measurement{}, ErrNoMeasurement
+		return measurement{}, nil, fmt.Errorf("gig cannot read statistics from %q chats", reader)
 	}
-	return m, nil
+	sc := newScanner()
+	forEachLine(data, sc.Feed)
+	m, sess, ok := sc.Finish()
+	if !ok {
+		return measurement{}, nil, ErrNoMeasurement
+	}
+	return m, sess, nil
 }
 
 // CapacityFunc resolves a model's context window from gig's model metadata, nil
@@ -90,40 +131,128 @@ func parseStats(reader string, data []byte) (measurement, error) {
 type CapacityFunc func(def *clis.Definition, model string) (*int, string)
 
 // ReadStats locates a chat, as Locate does, and reports its latest usage
-// measurement. The capacity is the transcript's own when it reports one, else
-// the model's from capacity (which may be nil), else nil.
+// measurement plus cumulative session totals (when the file size is within
+// statsScanLimit). The capacity is the transcript's own when it reports one,
+// else the model's from capacity (which may be nil), else nil.
 func ReadStats(def *clis.Definition, id string, capacity CapacityFunc) (Stats, error) {
 	p, err := Locate(def, id)
 	if err != nil {
 		return Stats{}, err
 	}
-	reader := def.Chat.Locate.Reader
 	if p.Kind == KindExport {
-		reader = statsExport
+		data, err := readStatsExport(p.Path)
+		if err != nil {
+			return Stats{}, fmt.Errorf("chat %s: cannot read it: %w", p.Chat, err)
+		}
+		m, sess, err := parseStatsWithSession(statsExport, data)
+		if err != nil {
+			return Stats{}, fmt.Errorf("chat %s: %w", p.Chat, err)
+		}
+		return buildStats(def, p, m, sess, capacity), nil
 	}
-	data, err := readStatsFile(p)
+	reader := def.Chat.Locate.Reader
+	m, sess, err := readJSONLStats(p.Path, reader)
 	if err != nil {
+		if errors.Is(err, ErrNoMeasurement) || strings.HasPrefix(err.Error(), "gig cannot read") {
+			return Stats{}, fmt.Errorf("chat %s: %w", p.Chat, err)
+		}
 		return Stats{}, fmt.Errorf("chat %s: cannot read it: %w", p.Chat, err)
+	}
+	return buildStats(def, p, m, sess, capacity), nil
+}
+
+func readStatsExport(path string) ([]byte, error) {
+	f, err := openRegularFile(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, statsScanLimit))
+}
+
+func readJSONLStats(path, reader string) (measurement, *SessionStats, error) {
+	newScanner, ok := scannerFactories[reader]
+	if !ok {
+		return measurement{}, nil, fmt.Errorf("gig cannot read statistics from %q chats", reader)
+	}
+	f, err := openRegularFile(path)
+	if err != nil {
+		return measurement{}, nil, err
+	}
+	info, statErr := f.Stat()
+	if statErr != nil {
+		f.Close()
+		return measurement{}, nil, statErr
+	}
+	if info.Size() <= statsScanLimit {
+		defer f.Close()
+		sc := newScanner()
+		if err := streamJSONLLines(f, statsMaxLineBytes, sc.Feed); err != nil {
+			return measurement{}, nil, err
+		}
+		m, sess, ok := sc.Finish()
+		if !ok {
+			return measurement{}, nil, ErrNoMeasurement
+		}
+		return m, sess, nil
+	}
+	f.Close()
+	// Oversized file: fall back to the 2 MiB tail for latest-turn stats and
+	// omit cumulative session totals rather than reporting partial sums.
+	data, err := readStatsTail(path, statsTailLimit)
+	if err != nil {
+		return measurement{}, nil, err
 	}
 	m, err := parseStats(reader, data)
 	if err != nil {
-		return Stats{}, fmt.Errorf("chat %s: %w", p.Chat, err)
+		return measurement{}, nil, err
 	}
-	return buildStats(def, p, m, capacity), nil
+	return m, nil, nil
 }
 
-// readStatsFile reads what the parser needs: the bounded tail of a chat file,
-// or the whole of an export (already bounded when it was written).
-func readStatsFile(p Path) ([]byte, error) {
-	if p.Kind == KindExport {
-		f, err := openRegularFile(p.Path)
-		if err != nil {
-			return nil, err
+// streamJSONLLines calls fn with each trimmed non-empty line from r, bounding
+// per-line buffering to maxLine bytes.
+func streamJSONLLines(r io.Reader, maxLine int, fn func(line []byte)) error {
+	br := bufio.NewReaderSize(r, 64*1024)
+	var buf []byte
+	for {
+		chunk, err := br.ReadSlice('\n')
+		if errors.Is(err, bufio.ErrBufferFull) {
+			if len(buf)+len(chunk) <= maxLine {
+				buf = append(buf, chunk...)
+				continue
+			}
+			buf = buf[:0]
+			for errors.Is(err, bufio.ErrBufferFull) {
+				_, err = br.ReadSlice('\n')
+			}
+			if err != nil && !errors.Is(err, io.EOF) {
+				return err
+			}
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			continue
 		}
-		defer f.Close()
-		return io.ReadAll(f)
+		if len(buf) > 0 {
+			if len(buf)+len(chunk) <= maxLine {
+				buf = append(buf, chunk...)
+				chunk = buf
+			} else {
+				chunk = nil
+			}
+			buf = buf[:0]
+		}
+		if line := bytes.TrimSpace(chunk); len(line) > 0 {
+			fn(line)
+		}
+		if err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
 	}
-	return readStatsTail(p.Path, statsTailLimit)
 }
 
 // readStatsTail returns the last limit bytes of a regular file, starting at a
@@ -157,7 +286,7 @@ func readStatsTail(path string, limit int64) ([]byte, error) {
 	return nil, nil
 }
 
-func buildStats(def *clis.Definition, p Path, m measurement, capacity CapacityFunc) Stats {
+func buildStats(def *clis.Definition, p Path, m measurement, sess *SessionStats, capacity CapacityFunc) Stats {
 	s := Stats{
 		Chat:         p.Chat,
 		CLI:          p.CLI,
@@ -165,6 +294,7 @@ func buildStats(def *clis.Definition, p Path, m measurement, capacity CapacityFu
 		UsedTokens:   m.Used,
 		OutputTokens: m.Output,
 		TPS:          m.TPS,
+		Session:      sess,
 	}
 	if m.Model != "" {
 		s.Model = ptr(m.Model)

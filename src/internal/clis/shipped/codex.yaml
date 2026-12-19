@@ -109,3 +109,5 @@ mcp:
 acp:
   argv: ["codex-acp"]
   adapter: true
+quota:
+  reader: codex

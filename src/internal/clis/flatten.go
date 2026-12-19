@@ -163,6 +163,16 @@ func cloneApproval(a *Approval) *Approval {
 	return &Approval{Default: a.Default, Modes: modes}
 }
 
+func cloneQuota(q *Quota) *Quota {
+	if q == nil {
+		return nil
+	}
+	return &Quota{
+		Reader: q.Reader,
+		Argv:   slices.Clone(q.Argv),
+	}
+}
+
 func cloneInstall(inst *Install) *Install {
 	if inst == nil {
 		return nil
@@ -259,6 +269,9 @@ func overlay(d *Definition, can *rawCan, r raw) {
 	}
 	if r.Install != nil { // absent inherits; present replaces whole
 		d.Install = cloneInstall(r.Install)
+	}
+	if r.Quota != nil { // absent inherits; present replaces whole
+		d.Quota = cloneQuota(r.Quota)
 	}
 	if r.MCP != nil { // absent inherits; present replaces whole
 		d.MCP = cloneMCP(r.MCP)

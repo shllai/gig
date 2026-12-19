@@ -206,6 +206,8 @@ var questionCommands = [][]string{
 	{"clis", "show", "claude"},
 	{"auth", "status"},
 	{"auth", "status", "--json"},
+	{"quota"},
+	{"quota", "--json"},
 	{"models", "--cached"},
 	{"skills", "dirs"},
 	{"preset", "ls"},

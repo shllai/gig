@@ -4,9 +4,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/sahil87/gig/internal/chats"
 	"github.com/sahil87/gig/internal/clis"
 	"github.com/sahil87/gig/internal/doctor"
 	"github.com/sahil87/gig/internal/presets"
+	"github.com/sahil87/gig/internal/quota"
 	"github.com/sahil87/gig/internal/resolve"
 )
 
@@ -254,5 +256,97 @@ func TestRoster_ShowsRoleAliases(t *testing.T) {
 		"worker                      claude   sonnet   high     base     built-in\n"
 	if got := Roster(decisions, aliases); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestChatStats_RendersSessionLine(t *testing.T) {
+	model := "claude-opus-4-6"
+	effort := "high"
+	capTok := 1000000
+	capSrc := "catalog"
+	outTok := 920
+	dur := int64(842000)
+	cost := 0.64
+	costSrc := "family_table"
+
+	s := chats.Stats{
+		Chat:           "claude:6f1c2a9e-0000-4000-8000-000000000001",
+		CLI:            "claude",
+		ID:             "6f1c2a9e-0000-4000-8000-000000000001",
+		Model:          &model,
+		Effort:         &effort,
+		UsedTokens:     41200,
+		CapacityTokens: &capTok,
+		CapacitySource: &capSrc,
+		OutputTokens:   &outTok,
+		ObservedAt:     "2026-12-19T12:14:02Z",
+		Session: &chats.SessionStats{
+			Turns:            14,
+			InputTokens:      182400,
+			OutputTokens:     19320,
+			CacheReadTokens:  140000,
+			CacheWriteTokens: 12000,
+			DurationMs:       &dur,
+			EstimatedCostUSD: &cost,
+			CostSource:       &costSrc,
+		},
+	}
+	want := "claude:6f1c2a9e-0000-4000-8000-000000000001  41200/1000000 (4.1%)  out=920  model=claude-opus-4-6  effort=high  2026-12-19T12:14:02Z\n" +
+		"session  turns=14  in=182400  out=19320  cache_read=140000  cache_write=12000  duration=14m2s  cost=$0.64"
+	if got := ChatStats(s); got != want {
+		t.Errorf("ChatStats full =\n%q\nwant\n%q", got, want)
+	}
+
+	// Zero cache counts and nil duration/cost are omitted; nil Session keeps 1 line.
+	smallCost := 0.0042
+	smallDur := int64(750)
+	sSmall := s
+	sSmall.Session = &chats.SessionStats{
+		Turns:            1,
+		InputTokens:      100,
+		OutputTokens:     50,
+		DurationMs:       &smallDur,
+		EstimatedCostUSD: &smallCost,
+		CostSource:       &costSrc,
+	}
+	wantSmall := "claude:6f1c2a9e-0000-4000-8000-000000000001  41200/1000000 (4.1%)  out=920  model=claude-opus-4-6  effort=high  2026-12-19T12:14:02Z\n" +
+		"session  turns=1  in=100  out=50  duration=750ms  cost=$0.0042"
+	if got := ChatStats(sSmall); got != wantSmall {
+		t.Errorf("ChatStats small =\n%q\nwant\n%q", got, wantSmall)
+	}
+
+	sNoSess := s
+	sNoSess.Session = nil
+	if got := ChatStats(sNoSess); strings.Contains(got, "\n") {
+		t.Errorf("ChatStats without Session should be single line, got %q", got)
+	}
+}
+
+func TestQuota_AlignsColumns(t *testing.T) {
+	pct1, pct2 := 12.5, 4.0
+	m1, m2 := 10080, 300
+	got := Quota([]quota.Result{
+		{
+			CLI:       "codex",
+			Available: true,
+			Windows: []quota.Window{
+				{Name: "primary", UsedPercent: &pct1, WindowMinutes: &m1, ResetAt: "2026-12-26T00:00:00Z"},
+				{Name: "secondary", UsedPercent: &pct2, WindowMinutes: &m2, ResetAt: "2026-12-19T17:00:00Z"},
+			},
+			ResetAt: "2026-12-19T17:00:00Z",
+			Note:    "plan: pro",
+		},
+		{
+			CLI:       "claude",
+			Available: false,
+			Windows:   []quota.Window{},
+			Note:      "no local non-secret quota source",
+		},
+	})
+	want := "CLI      AVAILABLE   WINDOWS                                   RESET                  NOTE\n" +
+		"codex    yes         primary 12.5% (7d), secondary 4.0% (5h)   2026-12-19T17:00:00Z   plan: pro\n" +
+		"claude   no          -                                         -                      no local non-secret quota source\n"
+	if got != want {
+		t.Errorf("Quota =\n%q\nwant\n%q", got, want)
 	}
 }

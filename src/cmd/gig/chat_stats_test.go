@@ -14,18 +14,30 @@ const (
 	statsStamp = "2026-12-12T05:07:46Z"
 )
 
+type sessionStatsResult struct {
+	Turns            int      `json:"turns"`
+	InputTokens      int      `json:"input_tokens"`
+	OutputTokens     int      `json:"output_tokens"`
+	CacheReadTokens  int      `json:"cache_read_tokens"`
+	CacheWriteTokens int      `json:"cache_write_tokens"`
+	DurationMs       *int64   `json:"duration_ms"`
+	EstimatedCostUSD *float64 `json:"estimated_cost_usd"`
+	CostSource       *string  `json:"cost_source"`
+}
+
 type statsResult struct {
-	Chat           string   `json:"chat"`
-	CLI            string   `json:"cli"`
-	ID             string   `json:"id"`
-	Model          *string  `json:"model"`
-	Effort         *string  `json:"effort"`
-	UsedTokens     int      `json:"used_tokens"`
-	CapacityTokens *int     `json:"capacity_tokens"`
-	CapacitySource *string  `json:"capacity_source"`
-	OutputTokens   *int     `json:"output_tokens"`
-	TPS            *float64 `json:"tps"`
-	ObservedAt     string   `json:"observed_at"`
+	Chat           string              `json:"chat"`
+	CLI            string              `json:"cli"`
+	ID             string              `json:"id"`
+	Model          *string             `json:"model"`
+	Effort         *string             `json:"effort"`
+	UsedTokens     int                 `json:"used_tokens"`
+	CapacityTokens *int                `json:"capacity_tokens"`
+	CapacitySource *string             `json:"capacity_source"`
+	OutputTokens   *int                `json:"output_tokens"`
+	TPS            *float64            `json:"tps"`
+	ObservedAt     string              `json:"observed_at"`
+	Session        *sessionStatsResult `json:"session"`
 }
 
 type statsEnvelope struct {
@@ -278,18 +290,21 @@ func TestChatStats_HumanLine(t *testing.T) {
 		"usage": rec{"input": 86621, "output": 758, "totalTokens": 87379}}}))
 	r := runEnv(t, statsOpts(t, home), "chat", "stats", "pi:"+piID)
 	noSecret(t, r)
-	want := "pi:" + piID + "  87379/1000000 (8.7%)  out=758  model=google-vertex/gemini-4-argon  effort=high  2026-12-12T05:07:46Z\n"
+	want := "pi:" + piID + "  87379/1000000 (8.7%)  out=758  model=google-vertex/gemini-4-argon  effort=high  2026-12-12T05:07:46Z\n" +
+		"session  turns=1  in=86621  out=758  cost=$0.12\n"
 	if r.exit != 0 || r.stdout != want {
 		t.Errorf("exit %d\nstdout %q\nwant   %q", r.exit, r.stdout, want)
 	}
 
 	// Without a capacity the "/capacity (%)" part is omitted; with a tps it is added.
+	// Unknown model omits cost=.
 	other := "01a268a0-bbfd-77ea-ad8a-ce2112670001"
 	writePiStatsChat(t, home, other, jsonl(t, rec{"type": "message", "timestamp": "2026-12-12T05:07:46Z", "message": rec{
 		"role": "assistant", "model": "unknown-model", "durationMs": 4000,
 		"usage": rec{"input": 100, "output": 100, "totalTokens": 200}}}))
 	r = runEnv(t, statsOpts(t, home), "chat", "stats", "pi:"+other)
-	want = "pi:" + other + "  200  out=100  model=unknown-model  tps=25  2026-12-12T05:07:46Z\n"
+	want = "pi:" + other + "  200  out=100  model=unknown-model  tps=25  2026-12-12T05:07:46Z\n" +
+		"session  turns=1  in=100  out=100  duration=4s\n"
 	if r.exit != 0 || r.stdout != want {
 		t.Errorf("exit %d\nstdout %q\nwant   %q", r.exit, r.stdout, want)
 	}
@@ -398,5 +413,44 @@ func TestChatStats_HelpAndCompletion(t *testing.T) {
 	}
 	if h := runEnv(t, opts{}, "chat", "--help"); !strings.Contains(h.stdout, "stats") {
 		t.Errorf("chat --help does not list stats: %q", h.stdout)
+	}
+}
+
+func TestChatStats_CumulativeSessionJSONAndStreaming(t *testing.T) {
+	home := t.TempDir()
+	// Multi-turn > 2 MiB Claude transcript: turn 1 before the 2 MiB tail, turn 2 at end.
+	var b strings.Builder
+	b.WriteString(jsonl(t,
+		rec{"type": "user", "timestamp": "2026-12-19T10:00:00Z"},
+		rec{"type": "assistant", "timestamp": "2026-12-19T10:01:00Z", "isSidechain": false, "message": rec{
+			"model": "claude-opus-4-6", "usage": rec{"input_tokens": 1000, "cache_read_input_tokens": 2000, "cache_creation_input_tokens": 500, "output_tokens": 100}}},
+	))
+	pad := jsonl(t, rec{"type": "user", "pad": strings.Repeat("y", 4096)})
+	for b.Len() < 3<<20 {
+		b.WriteString(pad)
+	}
+	b.WriteString(jsonl(t, rec{"type": "assistant", "timestamp": "2026-12-19T10:05:00Z", "isSidechain": false, "effort": "high", "message": rec{
+		"model": "claude-opus-4-6", "usage": rec{"input_tokens": 2000, "cache_read_input_tokens": 3000, "cache_creation_input_tokens": 0, "output_tokens": 200}}}))
+	overwrite(t, writeClaudeChat(t, filepath.Join(home, ".claude"), "p", claudeID, "/w"), b.String())
+
+	got, r := statsJSON(t, statsOpts(t, home), "claude:"+claudeID)
+	if r.exit != 0 {
+		t.Fatalf("exit %d, stderr %q", r.exit, r.stderr)
+	}
+	if got.UsedTokens != 5200 {
+		t.Errorf("used_tokens = %d, want 5200 (latest turn)", got.UsedTokens)
+	}
+	if got.Session == nil {
+		t.Fatal("session is nil")
+	}
+	if got.Session.Turns != 2 || got.Session.InputTokens != 3000 || got.Session.OutputTokens != 300 ||
+		got.Session.CacheReadTokens != 5000 || got.Session.CacheWriteTokens != 500 {
+		t.Errorf("session totals = %+v", got.Session)
+	}
+	if got.Session.DurationMs == nil || *got.Session.DurationMs != 300000 {
+		t.Errorf("duration_ms = %v, want 300000", got.Session.DurationMs)
+	}
+	if got.Session.CostSource == nil || *got.Session.CostSource != "family_table" || got.Session.EstimatedCostUSD == nil {
+		t.Errorf("cost = (%v, %v)", got.Session.CostSource, got.Session.EstimatedCostUSD)
 	}
 }

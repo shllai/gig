@@ -42,7 +42,7 @@ func checkCompletionStderr(t *testing.T, r result) {
 	}
 }
 
-var completionRootCommands = []string{"alias", "auth", "chat", "clis", "completion", "doctor", "events", "help", "hook", "mcp", "models", "preset", "role", "run", "skill", "skills", "start", "switch", "update", "who"}
+var completionRootCommands = []string{"alias", "auth", "chat", "clis", "completion", "doctor", "events", "help", "hook", "mcp", "models", "preset", "quota", "role", "run", "skill", "skills", "start", "switch", "update", "who"}
 
 func TestComplete_ChatReferencesAndCLIs(t *testing.T) {
 	o := opts{env: isolatedPATH(t)}
@@ -493,9 +493,9 @@ func TestComplete_PresetUseClear(t *testing.T) {
 func TestComplete_AliasesOnlyAtTheRoot(t *testing.T) {
 	o := opts{home: t.TempDir(), env: []string{"PATH=" + t.TempDir()}}
 	checkRootCompletion(t, o, append(slices.Clone(shippedRoleNames), "quick", "research", "think"))
-	checkCompletion(t, o, []string{"quick"}, ":4", "qu")
+	checkCompletion(t, o, []string{"quick"}, ":4", "qui")
 	for _, command := range []string{"who", "start", "run"} {
-		checkCompletion(t, o, nil, ":4", command, "qu")
+		checkCompletion(t, o, nil, ":4", command, "qui")
 	}
 	// A disabled alias is no longer offered at the root.
 	writeAliases(t, o.home, "aliases:\n  think: null\n")

@@ -5,12 +5,15 @@ package chats
 const claudeSyntheticModel = "<synthetic>"
 
 type claudeStatsLine struct {
-	Type          string `json:"type"`
-	Subtype       string `json:"subtype"`
-	IsSidechain   bool   `json:"isSidechain"`
-	Timestamp     string `json:"timestamp"`
-	Effort        string `json:"effort"`
-	PerTurnEffort string `json:"perTurnEffort"`
+	Type          string  `json:"type"`
+	Subtype       string  `json:"subtype"`
+	IsSidechain   bool    `json:"isSidechain"`
+	Timestamp     string  `json:"timestamp"`
+	Effort        string  `json:"effort"`
+	PerTurnEffort string  `json:"perTurnEffort"`
+	CostUSD       float64 `json:"costUSD"`
+	TotalCostUSD  float64 `json:"total_cost_usd"`
+	DurationMs    float64 `json:"durationMs"`
 	Message       struct {
 		Model string `json:"model"`
 		Usage *struct {
@@ -22,37 +25,58 @@ type claudeStatsLine struct {
 	} `json:"message"`
 }
 
-// parseClaudeStats reads a project transcript: the latest main-chain assistant
-// entry with usage, unless a compaction boundary came after it. Subagent
-// (sidechain) turns measure another conversation and are skipped.
-func parseClaudeStats(data []byte) (measurement, bool) {
-	var m measurement
-	var have bool
-	forEachLine(data, func(line []byte) {
-		var l claudeStatsLine
-		if !decodeLine(line, &l) {
+type claudeStatsScanner struct {
+	m    measurement
+	have bool
+	acc  sessionAccum
+}
+
+func newClaudeStatsScanner() *claudeStatsScanner { return &claudeStatsScanner{} }
+
+func (s *claudeStatsScanner) Feed(line []byte) {
+	var l claudeStatsLine
+	if !decodeLine(line, &l) {
+		return
+	}
+	ts := parseTime(l.Timestamp)
+	if !l.IsSidechain {
+		s.acc.observeTS(ts)
+	}
+	switch {
+	case l.Type == "summary":
+		s.have = false
+	case l.Type == "system":
+		if l.DurationMs > 0 {
+			s.acc.addDuration(l.DurationMs)
+		}
+		if l.Subtype == "compact_boundary" {
+			s.have = false
+		}
+	case l.Type == "result":
+		s.acc.recordResultCost(l.TotalCostUSD)
+	case l.Type == "assistant" && !l.IsSidechain && l.Message.Usage != nil:
+		u := l.Message.Usage
+		used := u.Input + u.CacheRead + u.CacheCreation + u.Output
+		if used <= 0 {
 			return
 		}
-		switch {
-		case l.Type == "summary", l.Type == "system" && l.Subtype == "compact_boundary":
-			have = false
-		case l.Type == "assistant" && !l.IsSidechain && l.Message.Usage != nil:
-			u := l.Message.Usage
-			used := u.Input + u.CacheRead + u.CacheCreation + u.Output
-			if used <= 0 {
-				return
-			}
-			model := l.Message.Model
-			if model == claudeSyntheticModel {
-				model = ""
-			}
-			effort := l.Effort
-			if effort == "" {
-				effort = l.PerTurnEffort
-			}
-			m = measurement{Model: model, Effort: effort, Used: used, Output: intPtr(u.Output), ObservedAt: parseTime(l.Timestamp)}
-			have = true
+		model := l.Message.Model
+		if model == claudeSyntheticModel {
+			model = ""
 		}
-	})
-	return m, have
+		effort := l.Effort
+		if effort == "" {
+			effort = l.PerTurnEffort
+		}
+		s.m = measurement{Model: model, Effort: effort, Used: used, Output: intPtr(u.Output), ObservedAt: ts}
+		s.have = true
+		s.acc.addTurn(model, u.Input, u.Output, u.CacheRead, u.CacheCreation, l.CostUSD, 0)
+	}
+}
+
+func (s *claudeStatsScanner) Finish() (measurement, *SessionStats, bool) {
+	if !s.have {
+		return measurement{}, nil, false
+	}
+	return s.m, s.acc.build(), true
 }

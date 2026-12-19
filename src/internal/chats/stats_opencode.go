@@ -10,9 +10,10 @@ import (
 const opencodeAutoModel = "auto"
 
 type opencodeBody struct {
-	Type    string `json:"type"`
-	Role    string `json:"role"`
-	Variant string `json:"variant"`
+	Type    string  `json:"type"`
+	Role    string  `json:"role"`
+	Variant string  `json:"variant"`
+	Cost    float64 `json:"cost"`
 	Model   struct {
 		ID         string `json:"id"`
 		ProviderID string `json:"providerID"`
@@ -52,16 +53,23 @@ type opencodeDocument struct {
 	Messages []opencodeMessage `json:"messages"`
 }
 
-// parseOpencodeStats reads a sanitized session export: the latest assistant
-// message with tokens. Reasoning tokens count apart from output in opencode,
-// and the message's own timestamps give tps.
-func parseOpencodeStats(data []byte) (measurement, bool) {
+// parseOpencodeFullStats reads a sanitized session export in one forward pass:
+// both the latest assistant message with tokens and cumulative SessionStats.
+func parseOpencodeFullStats(data []byte) (measurement, *SessionStats, bool) {
 	var doc opencodeDocument
 	if json.Unmarshal(data, &doc) != nil {
-		return measurement{}, false
+		return measurement{}, nil, false
 	}
-	for i := len(doc.Messages) - 1; i >= 0; i-- {
-		b := doc.Messages[i].body()
+	var m measurement
+	var have bool
+	var acc sessionAccum
+	acc.observeTS(epochMillis(doc.Info.Time.Created))
+	acc.observeTS(epochMillis(doc.Info.Time.Updated))
+
+	for _, msg := range doc.Messages {
+		b := msg.body()
+		acc.observeTS(epochMillis(b.Time.Created))
+		acc.observeTS(epochMillis(b.Time.Completed))
 		if (b.Type != "assistant" && b.Role != "assistant") || b.Tokens == nil {
 			continue
 		}
@@ -72,16 +80,25 @@ func parseOpencodeStats(data []byte) (measurement, bool) {
 			continue
 		}
 		model, effort := opencodeModelAndEffort(b, doc.Info)
-		return measurement{
+		m = measurement{
 			Model:      model,
 			Effort:     effort,
 			Used:       used,
 			Output:     intPtr(out),
 			TPS:        tokensPerSecond(out, opencodeGenerationSeconds(b)),
 			ObservedAt: opencodeObserved(b, doc.Info),
-		}, true
+		}
+		have = true
+		var durMs float64
+		if b.Time.Completed > 0 && b.Time.Created > 0 && b.Time.Completed > b.Time.Created {
+			durMs = b.Time.Completed - b.Time.Created
+		}
+		acc.addTurn(model, t.Input, out, t.Cache.Read, t.Cache.Write, b.Cost, durMs)
 	}
-	return measurement{}, false
+	if !have {
+		return measurement{}, nil, false
+	}
+	return m, acc.build(), true
 }
 
 // opencodeModelAndEffort resolves providerID/id for a message that names its

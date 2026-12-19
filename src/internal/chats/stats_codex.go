@@ -16,6 +16,9 @@ type codexLine struct {
 }
 
 type codexTokenUsage struct {
+	InputTokens           int `json:"input_tokens"`
+	CachedInputTokens     int `json:"cached_input_tokens"`
+	CacheWriteInputTokens int `json:"cache_write_input_tokens"`
 	TotalTokens           int `json:"total_tokens"`
 	OutputTokens          int `json:"output_tokens"`
 	ReasoningOutputTokens int `json:"reasoning_output_tokens"`
@@ -40,26 +43,29 @@ type codexScan struct {
 	model   string
 	effort  string
 	lastSum int // the cumulative total of the accepted token_count
+	acc     sessionAccum
 }
 
-// parseCodexStats reads a rollout: the latest token_count, in the model of the
-// latest turn_context, unless a model switch, a new turn, a compaction or a
-// rollback came after it. A token_count whose cumulative total did not advance
-// is a replay and neither refreshes nor revives the reading.
-func parseCodexStats(data []byte) (measurement, bool) {
-	var scan codexScan
-	forEachLine(data, func(line []byte) {
-		var l codexLine
-		if !decodeLine(line, &l) {
-			return
-		}
-		var p codexPayload
-		if len(l.Payload) > 0 {
-			_ = json.Unmarshal(l.Payload, &p) // a payload of another shape reads as empty
-		}
-		scan.consume(l, p)
-	})
-	return scan.m, scan.have && !scan.invalid
+func newCodexStatsScanner() *codexScan { return &codexScan{} }
+
+func (s *codexScan) Feed(line []byte) {
+	var l codexLine
+	if !decodeLine(line, &l) {
+		return
+	}
+	s.acc.observeTS(parseTime(l.Timestamp))
+	var p codexPayload
+	if len(l.Payload) > 0 {
+		_ = json.Unmarshal(l.Payload, &p) // a payload of another shape reads as empty
+	}
+	s.consume(l, p)
+}
+
+func (s *codexScan) Finish() (measurement, *SessionStats, bool) {
+	if !s.have || s.invalid {
+		return measurement{}, nil, false
+	}
+	return s.m, s.acc.build(), true
 }
 
 func (s *codexScan) consume(l codexLine, p codexPayload) {
@@ -91,14 +97,22 @@ func (s *codexScan) tokenCount(l codexLine, p codexPayload) {
 	if s.have && sum > 0 && sum == s.lastSum {
 		return // a replayed event
 	}
-	out := p.Info.Last.OutputTokens + p.Info.Last.ReasoningOutputTokens
+	last := p.Info.Last
+	out := last.OutputTokens + last.ReasoningOutputTokens
+	cached := last.CachedInputTokens
+	cacheWrite := last.CacheWriteInputTokens
+	in := last.InputTokens
+	if in == 0 && last.TotalTokens > 0 {
+		in = max(last.TotalTokens-out-cached-cacheWrite, 0)
+	}
 	s.m = measurement{
 		Model:      s.model,
 		Effort:     s.effort,
-		Used:       p.Info.Last.TotalTokens,
+		Used:       last.TotalTokens,
 		Capacity:   max(p.Info.ModelContextWindow, 0),
 		Output:     intPtr(out),
 		ObservedAt: parseTime(l.Timestamp),
 	}
 	s.have, s.invalid, s.lastSum = true, false, sum
+	s.acc.addTurn(s.model, in, out, cached, cacheWrite, 0, 0)
 }

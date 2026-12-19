@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Schema-1 JSON success and error envelopes plus gig run --stream NDJSON events for role decisions, rosters, CLI definitions and install/upgrade, auth status, chat path/stats/export/import, switch --prepare, skill directories, lifecycle events, MCP server configs, doctor checks, models, presets, hooks, roles and aliases. Covers export bundles, cached models, built-in marks and write refusals."
+description: "Schema-1 JSON success and error envelopes plus gig run --stream NDJSON events for role decisions, rosters, CLI definitions and install/upgrade, auth status, local quota, chat path/stats/export/import, switch --prepare, skill directories, lifecycle events, MCP server configs, doctor checks, models, presets, hooks, roles and aliases. Covers export bundles, cached models, built-in marks and write refusals."
 ---
 # JSON Envelope
 
@@ -13,7 +13,7 @@ Gig's `--json` responses are indented schema-1 objects on stdout, built by `src/
 ## Requirements
 
 ### Requirement: Success envelope
-A success envelope SHALL contain `schema: 1`, `result` and `warnings`. The `warnings` array contains strings and is `[]` when empty. Warnings in that array also go to stderr as `warning: <text>`. Doctor reports warning checks in `result.checks` and sets `warnings` to `[]`. A single-role `gig who` response has a top-level `sources` array. `gig who --all`, `gig clis`, `gig clis show`, `gig clis install`, `gig clis upgrade`, `gig auth status`, `gig chat`, `gig switch --prepare`, `gig skills dirs`, `gig events`, `gig mcp`, `gig doctor`, `gig models` and every `gig preset`, `gig hook`, `gig role` and `gig alias` subcommand omit top-level `sources`.
+A success envelope SHALL contain `schema: 1`, `result` and `warnings`. The `warnings` array contains strings and is `[]` when empty. Warnings in that array also go to stderr as `warning: <text>`. Doctor reports warning checks in `result.checks` and sets `warnings` to `[]`. A single-role `gig who` response has a top-level `sources` array. `gig who --all`, `gig clis`, `gig clis show`, `gig clis install`, `gig clis upgrade`, `gig auth status`, `gig quota`, `gig chat`, `gig switch --prepare`, `gig skills dirs`, `gig events`, `gig mcp`, `gig doctor`, `gig models` and every `gig preset`, `gig hook`, `gig role` and `gig alias` subcommand omit top-level `sources`.
 
 ### Requirement: `gig who` single-role result
 `result` SHALL carry `role`, `registered`, `preset`, `cli`, `model`, `effort`, `command`, `env`, `can` and `skill_prefix`, plus `approval`, `start_prompt` and `chat` when set.
@@ -68,7 +68,7 @@ A layer appears even when its `set` is empty. `hook`, `config` and `repo` are sh
 With `--full`, `result` is an array in the same order whose entries are exactly the [definition object](/cli/json-envelope.md#requirement-gig-clis-show-result) that `gig clis show <name> --json` returns, including `installed`. `--full` requires `--json`.
 
 ### Requirement: `gig clis show` result
-`result` SHALL be the flattened definition: `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, mcp?, acp?, auth?, install?, start_prompt?, verified?, installed}`. Each optional key is omitted when the flattened definition has none and is otherwise present:
+`result` SHALL be the flattened definition: `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, mcp?, acp?, auth?, install?, quota?, start_prompt?, verified?, installed}`. Each optional key is omitted when the flattened definition has none and is otherwise present:
 
 - `approval` is `{default?, modes}`.
 
@@ -86,6 +86,7 @@ With `--full`, `result` is an array in the same order whose entries are exactly 
 - `acp` is `{argv, adapter?, env?}`.
 - `auth` is `{check?: {files?, env?, argv?}, login?}`.
 - `install` is `{methods?: [{manager, check?, install?, upgrade?}], acp_adapter?: {binary, methods}}`.
+- `quota` is `{"reader": "<name>"}` or `{"argv": [...]}`.
 - `start_prompt` is the configured prompt mode.
 - `verified` is the version string.
 - `installed` is the boolean launch lookup, the same value the `gig clis` list uses.
@@ -114,6 +115,15 @@ On live runs with `--json`, subprocess stdout and stderr are redirected to `gig`
 - `method` is `"env"`, `"file"`, or `"argv"` when `status` is `"ready"`, and omitted otherwise.
 - `login` is the configured `auth.login` command list, omitted when empty.
 
+### Requirement: `gig quota` result
+`gig quota [cli] --json` SHALL print a schema-1 envelope (`schema: 1`, `result`, `warnings`, omitting top-level `sources`) whose `result` is an array of `{cli, available, windows, reset_at?, note?}` objects:
+
+- `cli` is the definition name.
+- `available` is a boolean indicating whether a local non-secret snapshot was obtained.
+- `windows` is always a JSON array (`[]` when empty) of `{name, used_percent?, window_minutes?, reset_at?}` objects.
+- `reset_at` is an RFC 3339 UTC timestamp string (earliest window reset), omitted when unknown.
+- `note` is a short non-secret status or plan note, omitted when empty.
+
 ### Requirement: `gig skills dirs` result
 `gig skills dirs [cli] --json` SHALL print a schema-1 envelope whose `result` is an array of `{cli, dirs, project}` in `gig clis` order:
 
@@ -140,16 +150,19 @@ Both arrays are always present. An explicitly empty CLI argument is an unknown-C
 
 `cwd` is a string or `null`; `live` is `true`, `false` or `null`. `modified` is RFC 3339 UTC. When rows were cut, `warnings` carries `showing the <N> most recent chats; raise --limit to see more`; the skip warning for an export-only CLI and loading warnings are there too. No chat command emits top-level `sources`.
 
-`gig chat stats <cli>:<id> --json` SHALL print `result` as one object with every field always present:
+`gig chat stats <cli>:<id> --json` SHALL print `result` as one object with the 11 latest-turn fields always present and an optional additive `session` sub-object:
 
 ```json
 { "chat": "pi:01a268a0-bbfd-77ea-ad8a-ce211267067f", "cli": "pi",
   "id": "01a268a0-bbfd-77ea-ad8a-ce211267067f", "model": "google-vertex/gemini-4-argon",
   "effort": "high", "used_tokens": 87379, "capacity_tokens": 1000000, "capacity_source": "inferred", "output_tokens": 758,
-  "tps": null, "observed_at": "2026-12-12T05:07:46Z" }
+  "tps": null, "observed_at": "2026-12-12T05:07:46Z",
+  "session": { "turns": 2, "input_tokens": 89621, "output_tokens": 958,
+    "cache_read_tokens": 0, "cache_write_tokens": 0, "duration_ms": 120000,
+    "estimated_cost_usd": 0.1419, "cost_source": "family_table" } }
 ```
 
-`used_tokens` is an integer above 0: the latest request's context occupancy, never a session total. `model`, `effort`, `capacity_tokens`, `capacity_source`, `output_tokens` and `tps` are `null` when unknown; `output_tokens` is 0 or more, `tps` is a number above 0 rounded to one decimal and set only from timing the transcript records, and `observed_at` is RFC 3339 UTC. A chat with no current measurement is exit 1 with the operational error envelope, not a success envelope.
+`used_tokens` is an integer above 0: the latest request's context occupancy, never a session total. `model`, `effort`, `capacity_tokens`, `capacity_source`, `output_tokens` and `tps` are `null` when unknown; `output_tokens` is 0 or more, `tps` is a number above 0 rounded to one decimal and set only from timing the transcript records, and `observed_at` is RFC 3339 UTC. `session` is present when the transcript fits within the `128 MiB` streaming scan (or OpenCode export) and omitted (`Session == nil`) when an oversized regular file falls back to the `2 MiB` tail; inside `session`, `duration_ms`, `estimated_cost_usd` and `cost_source` (`"transcript"`, `"family_table"`, or `null`) are always present and nullable. A chat with no current measurement is exit 1 with the operational error envelope, not a success envelope.
 
 `gig chat export <cli>:<id> --json` returns `{id, path, archive?, origin, parent, turn_count, digest, redacted, has_native, has_summary, exported_at}` (`parent` is string or `null`, `archive` is omitted unless `--out` is passed, `origin` is `{cli, id, cwd?, host?, model?}`). `gig chat export ls --json` returns an array of `{id, origin, parent, turn_count, has_native, has_summary, redacted, exported_at, path}`. `gig chat export show <id> --json` returns `{schema: 1, id, path, transcript_path, summary_path, native_dir, native_files?, origin, parent, turn_count, digest, redacted, has_native, has_summary, exported_at}` (`summary_path`, `native_dir`, `parent` nullable). `gig chat export rm <id> --json` returns `{id, path, removed: true}`. `gig chat export render <id> --json` returns `{id, format, markdown, out?}`.
 

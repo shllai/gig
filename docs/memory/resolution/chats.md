@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Locating, listing, measuring, exporting and importing agent CLI chats: reader roots and env overrides, layered id guards, bounded header reads, Claude live detection, Kimi/Codex/pi/Copilot layouts, chat ls dedupe, OpenCode export, chat stats, portable snapshot bundles, read-only manifest peeking, canonical transcript schema, 7 export readers, redaction, .tar.gz archives, .lineage.jsonl, Markdown render, pre-validation, and native/canonical/prompt import writers."
+description: "Locating, listing, measuring, exporting and importing agent CLI chats: reader roots and env overrides, layered id guards, bounded header reads, Claude live detection, Kimi/Codex/pi/Copilot layouts, chat ls dedupe, OpenCode export, cumulative chat stats and offline pricing, portable snapshot bundles, read-only manifest peeking, canonical transcript schema, 7 export readers, redaction, .tar.gz archives, .lineage.jsonl, Markdown render, pre-validation, and native/canonical/prompt import writers."
 ---
 # Chats
 
@@ -8,7 +8,7 @@ description: "Locating, listing, measuring, exporting and importing agent CLI ch
 
 ## Overview
 
-A chat is a conversation an agent CLI keeps. `src/internal/chats` locates one chat's path, lists recent chats and reports the latest turn's context use (`gig chat stats`) passively without printing, copying or caching conversation content (Constitution X). For portability, explicit user-invoked commands (`gig chat export`, `gig chat export render`, `gig chat import`, `gig switch`) normalize transcripts into immutable snapshot bundles under gig's state home, render Markdown, atomically create new native session files, and compose transfer with target launch resolution (Constitution X & XI). A definition's `chat` block selects built-in locate, live, export and import readers or an export argv ([agent-cli-definitions](/resolution/agent-cli-definitions.md)); the commands are in [commands](/cli/commands.md) and their JSON in [json-envelope](/cli/json-envelope.md).
+A chat is a conversation an agent CLI keeps. `src/internal/chats` locates one chat's path, lists recent chats and reports the latest turn's context use plus cumulative session totals (`gig chat stats`) passively without printing, copying or caching conversation content (Constitution X). For portability, explicit user-invoked commands (`gig chat export`, `gig chat export render`, `gig chat import`, `gig switch`) normalize transcripts into immutable snapshot bundles under gig's state home, render Markdown, atomically create new native session files, and compose transfer with target launch resolution (Constitution X & XI). A definition's `chat` block selects built-in locate, live, export and import readers or an export argv ([agent-cli-definitions](/resolution/agent-cli-definitions.md)); the commands are in [commands](/cli/commands.md) and their JSON in [json-envelope](/cli/json-envelope.md).
 
 ## Requirements
 
@@ -73,7 +73,15 @@ The destination is `<state home>/gig/chats/<cli>/`, where `<state home>` is an a
 - **THEN** each chat appears once and the repeats do not cause a truncation notice
 
 ### Requirement: Chat statistics
-`chats.ReadStats(def, id, capacity)` SHALL locate a chat as `Locate` does, read a bounded tail of it and return the latest valid current-window measurement. A file chat is read from its last 2 MiB; a cut that falls inside a line drops that partial line, and a cut on a line boundary keeps the line. An exported chat (OpenCode) is read whole. Parsers are keyed by the definition's `chat.locate.reader`, or by export, and each decodes only numeric token fields, the model id, the effort level and timestamps; a line that is not JSON is skipped. A transcript with no valid measurement, or one invalidated since its last measurement, yields `ErrNoMeasurement` (exit 1). The result is `{chat, cli, id, model, effort, used_tokens, capacity_tokens, capacity_source, output_tokens, tps, observed_at}`; `used_tokens` is the latest request's window, never a session total, and the fields `model`, `effort`, `capacity_tokens`, `capacity_source`, `output_tokens` and `tps` are null when unknown. `observed_at` is the record's UTC time; a transcript with no usable timestamp is dated by its file's modification time.
+`chats.ReadStats(def, id, capacity)` SHALL locate a chat as `Locate` does and extract both the latest valid current-window measurement and cumulative session totals (`SessionStats`).
+
+For regular JSONL chat files (`p.Kind != KindExport`):
+- When `info.Size() <= statsScanLimit` (`128 MiB`), `ReadStats` streams line-by-line via `streamJSONLLines` (with a `16 MiB` per-line guard `statsMaxLineBytes`, discarding oversized lines without unbounded allocation) through a per-CLI `statsScanner`, computing both latest-turn `measurement` and cumulative `*SessionStats` in a single O(single line) pass.
+- When `info.Size() > statsScanLimit`, `ReadStats` falls back to `readStatsTail` (the last `2 MiB`, dropping a partial first line when cut mid-line) to compute only the latest-turn `measurement` and leaves `Session: nil` (`session` omitted in JSON) rather than silently reporting partial cumulative sums.
+
+For an exported chat (OpenCode, `p.Kind == KindExport`), `ReadStats` reads the already-bounded export file and computes both latest-turn `measurement` and `*SessionStats` in one forward pass (`parseOpencodeFullStats`).
+
+Scanners are keyed by `chat.locate.reader` (or `export`), and each decodes only numeric token/cost/duration fields, model/effort identifiers, record types, and timestamps; malformed JSON lines are skipped and conversation text is never surfaced (Constitution X). A transcript with no valid measurement, or one invalidated since its last measurement, yields `ErrNoMeasurement` (exit 1). Earlier compactions reset latest-turn validity until the next valid turn, while `session` accumulates across all main-chain turns in the session (before and after compaction). The result is `{chat, cli, id, model, effort, used_tokens, capacity_tokens, capacity_source, output_tokens, tps, observed_at, session?}`; `used_tokens` is the latest request's window, never a session total, and `model`, `effort`, `capacity_tokens`, `capacity_source`, `output_tokens` and `tps` are null when unknown. `observed_at` is the record's UTC time; a transcript with no usable timestamp is dated by its file's modification time.
 
 | CLI | Source record | `effort` | `used_tokens` | `output_tokens` | `tps` | Invalidated by |
 |---|---|---|---|---|---|---|
@@ -82,11 +90,28 @@ The destination is `<state home>/gig/chats/<cli>/`, where `<state home>` is an a
 | `pi` | latest `message` with `role: assistant` and `usage` | `message.thinkingLevel`, else latest `thinking_level_change` `thinkingLevel` | `totalTokens`, else `input + cacheRead + cacheWrite + output` | `output` (pi's reasoning count sits inside it) | `output / (durationMs/1000)` when both are positive | a `compaction` or `model_change` record |
 | `kimi` | latest turn-scope `usage.record` | `thinkingEffort` from the latest `profile.bind` | `inputOther + inputCacheRead + inputCacheCreation + output`, replaced by a later `token_counting.turn_recorded`/`measured` `tokens > 0` (which also takes its time) | `output` | `output` over the time since the latest `turn.prompt` or `tools.settled` | — |
 | `copilot` | latest `session.usage_record` | null | `inputTokens + outputTokens` | `outputTokens + reasoningTokens` | `output` over `duration` less `timeToFirstTokenMs` when that is positive and shorter, else over `duration` | — |
-| `agy` | latest `PLANNER_RESPONSE` | trailing `-<level>` (`none, low, medium, high, xhigh, max`) split from `model`, else null | `input_tokens + cache_read_tokens + output_tokens` | `output_tokens` | null | — |
+| `agy` | latest `PLANNER_RESPONSE` | trailing `-<level>` (`none, low, medium, high, xhigh, max`) split from `model`, else null | `input_tokens + cache_read_tokens + cache_write_tokens + output_tokens` | `output_tokens` | null | — |
 | `gemini` | latest `type: gemini` record with `tokens` | null | `tokens.total`, else `input + output + thoughts + tool` | `output + thoughts` | null | — |
 | `opencode` | latest assistant message with `tokens` in the export | `#<variant>` split from the resolved model id, else message or session `variant` | `input + cache.read + cache.write + output + reasoning` | `output + reasoning` | `output` over first token (else creation) to completion | — |
 
-`codex` capacity is the `token_count`'s `model_context_window` and `copilot` capacity is `maxPromptTokens`; both are used when positive. A codex `token_count` whose cumulative `total_token_usage.total_tokens` equals the accepted one is a replay: it neither refreshes `observed_at` nor revives an invalidated reading. A `usage.record` with a non-turn `usageScope`, a record with no counted tokens and a claude sidechain or `<synthetic>` model never become a measurement (a synthetic model with real usage reads as no model). pi qualifies a bare model with its provider (`provider/model`); opencode uses `providerID/id`, and an `auto` model id reads as the session's own `info.model.id`, else no model. `tps` is set only from timing the transcript records, rounded to one decimal, and only for positive output and elapsed time.
+`codex` capacity is the `token_count`'s `model_context_window` and `copilot` capacity is `maxPromptTokens`; both are used when positive. A codex `token_count` whose cumulative `total_token_usage.total_tokens` equals the accepted one is a replay: it neither refreshes `observed_at` nor revives an invalidated reading, and is not double-counted in `session`. A `usage.record` with a non-turn `usageScope`, a record with no counted tokens and a claude sidechain or `<synthetic>` model never become a measurement or cumulative turn (a synthetic model with real usage reads as no model). pi qualifies a bare model with its provider (`provider/model`); opencode uses `providerID/id`, and an `auto` model id reads as the session's own `info.model.id`, else no model. `tps` is set only from timing the transcript records, rounded to one decimal, and only for positive output and elapsed time.
+
+Cumulative `SessionStats` (`{turns, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, duration_ms, estimated_cost_usd, cost_source}`) accumulates across valid main-chain turns per CLI:
+
+| CLI / Reader | Token sums (`in`, `out`, `cache_read`, `cache_write`) | Native transcript cost | Duration fallback |
+|---|---|---|---|
+| `claude` | `input_tokens`, `output_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` | `costUSD > 0`, else `type: "result"` `total_cost_usd > 0` | sum of `system` `durationMs` |
+| `codex` | `last_token_usage.input_tokens` (if 0 while `total_tokens > 0`, fallback `max(total_tokens - out - cached - cache_write, 0)`), `output_tokens + reasoning_output_tokens`, `cached_input_tokens`, `cache_write_input_tokens` | — | — |
+| `pi` | `input`, `output`, `cacheRead`, `cacheWrite` | `usage.cost.total`, else `usage.cost.totalFromProvider` (`> 0`) | sum of `message.durationMs` |
+| `agy` | `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens` | — | — |
+| `gemini` | `tokens.input`, `tokens.output + tokens.thoughts`, `tokens.cached`, `0` | — | — |
+| `copilot` | `inputTokens`, `outputTokens + reasoningTokens`, `cacheReadTokens`, `cacheWriteTokens` | `usage.cost > 0` | sum of `usage.duration` |
+| `opencode` | `tokens.input`, `tokens.output + tokens.reasoning`, `tokens.cache.read`, `tokens.cache.write` | message `cost > 0` | sum of `completed - created` |
+| `kimi` | `inputOther`, `output`, `inputCacheRead`, `inputCacheCreation` | — | — |
+
+`duration_ms` is `lastTS.Sub(firstTS).Milliseconds()` across all valid timestamps in the transcript when `lastTS.After(firstTS)`; otherwise `int64(math.Round(sumDurationMs))` when positive; otherwise `null`.
+
+`src/internal/chats/pricing.go` provides a pure offline USD-per-1M-tokens lookup (`familyPrice`, zero network imports) normalizing `path.Base(strings.ToLower(model))` and stripping `#<variant>` and agy `-<effort>` suffixes across Claude (`claude-opus-4-5+`/`claude-fable-*`/`claude-mythos-*` $5/$25, earlier `claude-opus-*` $15/$75, `claude-sonnet-*` $3/$15, `claude-haiku-*` $1/$5), GPT (`-nano`/`-luna` $0.25/$2, `-mini` $0.50/$4, standard $2.50/$10), Gemini (`-flash` $0.15/$0.60, pro/carbon/argon/neon $1.25/$10), and Kimi ($0.60/$2.50) families. Each turn uses native transcript cost when positive, else `familyPrice` on the turn's model (or last known model when blank). If every turn carries native transcript cost (or Claude `result.total_cost_usd` supplies cost when assistant turns omit `costUSD`), `cost_source` is `"transcript"`; if any turn uses `familyPrice` and all turns resolve, `cost_source` is `"family_table"`; if any turn has an unknown model and no native cost, both `estimated_cost_usd` and `cost_source` are `null`. Non-null `estimated_cost_usd` is rounded to 4 decimal places.
 
 The `capacity_source` field identifies a transcript measurement (`reported`), an exact model capacity (`catalog`), or a predecessor or line default (`inferred`). Capacity resolves in order: the transcript's own, then the `capacity` function the caller passes for the measured model, else null. The `gig chat stats` command passes the models package's `ContextWindowFor` ([model-discovery](/resolution/model-discovery.md)); `internal/chats` does not import the models package.
 
@@ -94,6 +119,11 @@ The `capacity_source` field identifies a transcript measurement (`reported`), an
 - **GIVEN** a Claude chat whose last record is a `compact_boundary` after its newest assistant turn
 - **WHEN** `gig chat stats claude:<id>` runs
 - **THEN** it exits 1 with no output on stdout
+
+#### Scenario: Multi-turn transcript spanning before the 2 MiB tail
+- **GIVEN** a `3 MiB` Claude transcript with an early turn before the 2 MiB tail and a latest turn at the end
+- **WHEN** `chats.ReadStats` runs
+- **THEN** `UsedTokens` reflects the latest turn while `Session` accumulates both turns, wall-clock `duration_ms`, and offline `estimated_cost_usd` (`cost_source: "family_table"`)
 
 ### Requirement: Principle X and XI boundaries
 Passive inspection commands (`gig chat path`, `gig chat ls`, `gig chat stats`) SHALL locate chats and MUST NOT print, copy or cache conversation text. A passive reader may read only enough of a chat file to confirm an id, the directory the chat belongs to, and the latest turn's token, model, effort and timing statistics; the one passive exception is OpenCode's sanitized export under `<state>/gig/chats/<cli>/` (pruned after an hour).
@@ -170,11 +200,12 @@ Every session created by `native` or `canonical` mode is immediately locatable v
 **Rejected**: Relying on rename atomicity alone, because two exporters could both pass the cap check.
 *Introduced by*: 261205-xj3j-agent-cli-chats-resume-fork
 
-### Stats parsers are per-CLI functions over a bounded tail
-**Decision**: Each CLI has one small parser function in `src/internal/chats/stats_*.go`, selected by the definition's `chat.locate.reader` (export for OpenCode), returning one measurement that `ReadStats` completes with capacity.
-**Why**: Constitution V keeps CLI facts in definitions and readers, transcript schemas differ too much for one generic walker, and a bounded tail keeps the read cheap while holding the latest turn.
-**Rejected**: A single generic JSON walker, which would not stay readable across eight schemas; reading the whole transcript, which is unbounded.
+### Per-CLI streaming stats scanners with bounded tail fallback
+**Decision**: Each JSONL CLI uses a focused `statsScanner` in `src/internal/chats/stats_*.go` (and `parseOpencodeFullStats` for OpenCode exports) that streams lines up to `128 MiB` (with a `16 MiB` per-line guard) to compute both latest-turn `measurement` and cumulative `SessionStats` in one pass, falling back to the `2 MiB` tail (`session: nil`) for files above `128 MiB`.
+**Why**: Constitution V keeps CLI facts in definitions and readers, transcript schemas differ too much for one generic walker, single-pass streaming computes cumulative session totals with O(line) RAM, and omitting `session` above `128 MiB` avoids silently reporting partial totals.
+**Rejected**: Reading entire transcripts via `io.ReadAll` (unbounded RAM); computing cumulative totals from only the `2 MiB` tail (silently undercounts long sessions); a single generic JSON walker across eight schemas.
 *Introduced by*: 261212-1o3y-chat-stats-model-context-window
+*Introduced by*: 261219-0pqq-cumulative-chat-stats-local-quota
 
 ### pi reasoning is not added to output
 **Decision**: pi's output count is `usage.output` alone.

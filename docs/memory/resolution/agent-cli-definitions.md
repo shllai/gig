@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Agent CLI definitions covering YAML format, the seven shipped CLIs, approval modes, placeholders, empty-argument dropping and executable lookup, headless prompt delivery, env references, meta, home, instructions, commands, auth readiness, install/upgrade methods, MCP, ACP facts and can.acp, model discovery, process, skills, screen, chat, lifecycle events, verified versions, extends flattening and fail-open validation."
+description: "Agent CLI definitions: YAML format, 7 shipped CLIs, approval modes, placeholders, empty-argument dropping and binary lookup, headless prompt delivery, env refs, meta, home, instructions, commands, auth readiness, install/upgrade, MCP, ACP facts and can.acp, local quota, model discovery, process, skills, screen, chat, lifecycle events, verified versions, extends flattening and fail-open validation."
 ---
 # Agent CLI Definitions
 
@@ -8,12 +8,12 @@ description: "Agent CLI definitions covering YAML format, the seven shipped CLIs
 
 ## Overview
 
-What gig knows about an agent CLI — how to start it, how it takes a model and an effort level, its display metadata, canonical config home, instruction and custom command paths, non-secret auth readiness and login command, declarative install and upgrade methods (including separate ACP adapters), ACP stdio server facts (`acp`), the process it runs as, where it loads skills from, what its screen shows, where its chats live and how to resume or fork one, how it reports lifecycle events, where it stores MCP server configs, and the version those facts were checked against — is data (Constitution V). One YAML file describes one CLI. Seven definitions ship embedded in the binary (`src/internal/clis/shipped/*.yaml`, `go:embed`); users add or replace definitions in `~/.config/gig/clis/<name>.yaml`. Loading, validation and flattening live in `src/internal/clis`. The resolver that consumes definitions is in [roles-and-resolver](/resolution/roles-and-resolver.md); the chat readers selected by `chat` are in [chats](/resolution/chats.md); the commands that show them, including `gig skills dirs`, `gig auth status`, `gig clis install|upgrade`, `gig mcp` and `gig run --stream`, are in [commands](/cli/commands.md). How a definition's `discover` key is used to list models is in [model-discovery](/resolution/model-discovery.md); how `acp` drives stateless stdio sessions is in [acp](/resolution/acp.md); how `events` is installed and inspected is in [lifecycle-events](/resolution/lifecycle-events.md); how `mcp` is inspected and managed is in [mcp](/resolution/mcp.md).
+What gig knows about an agent CLI — how to start it, how it takes a model and an effort level, its display metadata, canonical config home, instruction and custom command paths, non-secret auth readiness and login command, declarative install and upgrade methods (including separate ACP adapters), ACP stdio server facts (`acp`), optional local non-secret quota (`quota`), the process it runs as, where it loads skills from, what its screen shows, where its chats live and how to resume or fork one, how it reports lifecycle events, where it stores MCP server configs, and the version those facts were checked against — is data (Constitution V). One YAML file describes one CLI. Seven definitions ship embedded in the binary (`src/internal/clis/shipped/*.yaml`, `go:embed`); users add or replace definitions in `~/.config/gig/clis/<name>.yaml`. Loading, validation and flattening live in `src/internal/clis`. The resolver that consumes definitions is in [roles-and-resolver](/resolution/roles-and-resolver.md); the chat readers selected by `chat` are in [chats](/resolution/chats.md); the commands that show them, including `gig skills dirs`, `gig auth status`, `gig quota`, `gig clis install|upgrade`, `gig mcp` and `gig run --stream`, are in [commands](/cli/commands.md). How a definition's `discover` key is used to list models is in [model-discovery](/resolution/model-discovery.md); how `acp` drives stateless stdio sessions is in [acp](/resolution/acp.md); how `quota` reads local non-secret rate-limit snapshots is in [quota](/resolution/quota.md); how `events` is installed and inspected is in [lifecycle-events](/resolution/lifecycle-events.md); how `mcp` is inspected and managed is in [mcp](/resolution/mcp.md).
 
 ## Requirements
 
 ### Requirement: File format
-A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `approval`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `mcp`, `acp`, `auth`, `install` and `verified`. Unknown top-level keys are a validation error (strict decode).
+A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, `instructions`, `commands`, `start`, `run`, `approval`, `prompt`, `roles`, `can`, `skill_prefix`, `extends`, `env`, `discover`, `process`, `skills`, `screen`, `chat`, `start_prompt`, `events`, `mcp`, `acp`, `auth`, `install`, `quota` and `verified`. Unknown top-level keys are a validation error (strict decode).
 
 | Key | Meaning |
 |-----|---------|
@@ -42,6 +42,7 @@ A definition SHALL be a YAML file whose keys are `description`, `meta`, `home`, 
 | `acp` | ACP stdio server facts: `{argv, adapter?, env?}`. Optional |
 | `auth` | Non-secret authentication readiness facts: `{check?: {files?, env?, argv?}, login?}`. Optional |
 | `install` | Declarative package-manager install/upgrade methods for the CLI and optional separate ACP adapter: `{methods?, acp_adapter?}`. Optional |
+| `quota` | Strictly local non-secret quota source: `{reader: codex}` or `{argv: [...]}`. Optional |
 | `verified` | The CLI version these facts were last checked against. Optional |
 
 The CLI name is the file stem and SHALL match `^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$`; role names under `roles` and the `extends` target follow the same rule.
@@ -290,6 +291,16 @@ Package `src/internal/install/` resolves and executes declared methods (`Resolve
 ### Requirement: `verified`
 `verified` is an optional string matching `^[0-9]+(\.[0-9]+)*$`; an invalid value is a validation error naming `verified`. It records the CLI version the definition's facts were last checked against. Through `extends` the child's non-empty value wins. `gig doctor` compares the installed version against it (see [commands](/cli/commands.md#requirement-gig-doctor)).
 
+### Requirement: `quota`
+`quota` is an optional map `{reader?, argv?}` (`*clis.Quota`) decoded strictly (`KnownFields(true)`), replaced whole via `cloneQuota` through `extends`, surfaced in `gig clis show` (human YAML and JSON) and `gig clis --json --full`, and omitted from compact `gig clis --json`:
+
+- Validation (`checkQuota`) requires **exactly one** of `reader` or `argv` when `quota` is present (setting both or neither is a validation error).
+- `reader` MUST belong to the closed vocabulary `clis.QuotaReaders` (`"codex"`).
+- `argv` MUST satisfy `checkArgvCommand("quota.argv", argv)` and `checkNonEmpty("quota.argv", argv)` (non-empty list, no empty elements, no `{…}` placeholders).
+- Invalid `quota:` blocks in user definitions fail open with a warning naming the offending field during `clis.Load`.
+
+See [quota](/resolution/quota.md) for the local non-secret reader behavior.
+
 ### Requirement: Headless form
 When `run` is absent or empty after flattening, `can.run` SHALL be `false` whatever the file says, and `command.run` is omitted from JSON output. When `run` is present, `can.run` defaults to `true` and the file may set it `false`.
 
@@ -316,7 +327,7 @@ A definition MAY extend one parent, resolved by name against the merged shipped 
 - `description`, `prompt` and `skill_prefix` take the child's value when non-empty.
 - Lists (`start`, `run`, `can.effort`) share one rule: absent inherits the parent's list, present replaces it, and an explicitly empty list replaces it with nothing. `run: []` therefore removes the headless form.
 - `discover` is replaced whole: absent inherits the parent's, present replaces it entirely, and `discover: {}` replaces it with no discovery.
-- `process`, `skills`, `screen`, `approval`, `meta`, `home`, `instructions`, `commands`, `mcp`, `acp`, `auth` and `install` follow the same replace-whole rule as `discover`.
+- `process`, `skills`, `screen`, `approval`, `meta`, `home`, `instructions`, `commands`, `mcp`, `acp`, `auth`, `install` and `quota` follow the same replace-whole rule as `discover`.
 - `chat` merges per sub-key: `id`, `locate`, `live`, `export`, `import`, `resume` and `fork` each replace the parent's when set. `start_prompt` is a scalar: the child's non-empty value wins.
 - `events` merges per sub-key: `installer`, `path`, `disable_env`, `config_flag`, `reply` and `note` are child-wins when present (including an explicitly empty `disable_env`, `reply` or `note`); `moments` merge per moment (a child's list replaces the parent's for that moment); `payload` merges per field.
 - `verified` takes the child's value when non-empty.
@@ -358,6 +369,7 @@ The shipped `pi` definition also sets `env: { PI_CLIPBOARD_OSC52: "1" }` so `pi`
 - pi `start` is `pi {approval} --model {model} --thinking {effort}` and `run` is `pi -p {approval} --model {model} --thinking {effort}`, with the prompt on stdin for `run` and a positional argument for `start`. `approval` defines `default: bypass`, `bypass: []` (pi executes tools directly without built-in tool approval prompts or a built-in `--plan` flag). `can.effort` is pi's seven thinking levels `off, minimal, low, medium, high, xhigh, max`. It ships no model and no effort for any role, so both placeholders drop with their flag and pi uses its own defaults (`settings.json` `defaultProvider`/`defaultModel`/`defaultThinkingLevel`) unless a preset names them. `skill_prefix` is `/skill:`, a multi-character string the field accepts as written.
 - `can.resume`, `can.fork`, `can.export` and `can.import` follow each CLI's `chat.*` keys: all seven shipped CLIs can resume (`chat.resume`) and export (`chat.export`); `claude`, `codex` and `pi` can fork; `claude`, `codex`, `pi` and `copilot` set `chat.import` (`can.import: true`). Except for claude, `native` is `false` for all seven.
 - Discovery: agy, claude, codex, kimi and pi carry `discover: { reader: agy }`, `{ reader: claude }`, `{ reader: codex }`, `{ reader: kimi }` and `{ reader: pi }`; copilot and opencode carry `discover: { reader: acp }`.
+- Local quota: `codex` ships `quota: { reader: codex }`; the other six shipped definitions omit `quota` ([quota](/resolution/quota.md)).
 
 **Chat facts**
 
