@@ -20,9 +20,12 @@ func doctorCmd() *cobra.Command {
 		Use:   "doctor",
 		Short: "Check the local gig setup and explain which preset applies",
 		Long: `Run read-only checks on agent executables, environment references and gig
-configuration. Each installed CLI's version command is run, with a 2 s budget
-and never an agent session, and compared with the version its definition was
-verified against. A newer or unreadable version warns and never fails a check.
+configuration. Missing CLIs that declare install methods include a
+"gig clis install <cli>" hint. Each installed CLI's version command is run,
+with a 2 s budget and never an agent session, and compared with the version its
+definition was verified against. An older version stays OK and includes a
+"gig clis upgrade <cli>" hint when upgrade methods are declared; a newer or
+unreadable version warns and never fails a check.
 Each installed CLI that holds marked lifecycle-event entries adds an
 events:<cli> row (OK when current, Warn when stale or dangling; never Fail —
 gig events status is the command that exits 1).

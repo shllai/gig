@@ -88,7 +88,7 @@ func (c PathChecks) Report(ps *presets.Set, hookSet *hooks.Set, roster []resolve
 			report.Checks = append(report.Checks, Check{checkCLIPrefix + def.Name, Warn, fallback.err.Error()})
 			continue
 		}
-		report.Checks = append(report.Checks, c.cliCheck(def.Name, used[def.Name], fallback.binary))
+		report.Checks = append(report.Checks, c.cliCheck(def, used[def.Name], fallback.binary))
 	}
 	for _, def := range c.definitions {
 		if len(roster) != 0 && hasEnvRefs(def.Env) {
@@ -130,7 +130,8 @@ func configurationChecks(cwd string, defs *clis.Set, ps *presets.Set, registry *
 	return appendPresetCheck(checks, presets.RepoFileName, ps.Repo.Preset, repoEmpty, ps, repoWarnings)
 }
 
-func (c PathChecks) cliCheck(cli string, used []resolve.Decision, fallback string) Check {
+func (c PathChecks) cliCheck(def *clis.Definition, used []resolve.Decision, fallback string) Check {
+	cli := def.Name
 	name := checkCLIPrefix + cli
 	executableRoles := make(map[string][]string)
 	var executableOrder []string
@@ -164,9 +165,22 @@ func (c PathChecks) cliCheck(cli string, used []resolve.Decision, fallback strin
 		if len(used) > 0 {
 			status = Fail
 		}
-		return Check{name, status, strings.Join(missing, ". ")}
+		detail := strings.Join(missing, ". ")
+		if hasInstallMethods(def) {
+			detail += "; run gig clis install " + cli
+		}
+		return Check{name, status, detail}
 	}
 	return Check{name, OK, strings.Join(paths, ", ")}
+}
+
+func hasInstallMethods(def *clis.Definition) bool {
+	if def.Install == nil {
+		return false
+	}
+	return slices.ContainsFunc(def.Install.Methods, func(m clis.InstallMethod) bool {
+		return len(m.Install) > 0
+	})
 }
 
 func firstArg(argv []string) string {
