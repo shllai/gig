@@ -144,7 +144,7 @@ The `acp.Client` SHALL support ACP v1 (`protocolVersion: 1`): `Initialize`, `New
 - [x] A-001 R1: `clis.Definition` decodes, validates, clones, and surfaces `acp: { argv, adapter?, env? }` with strict YAML decode, replace-whole `extends`, and no-secret `acp.env` rules
 - [x] A-002 R2: `can.acp` is derived from `acp.argv` with conflict refusal, `discover.reader: acp` requires `acp.argv`, and `gig who --json` additively includes `can.acp` and `command.acp`
 - [x] A-003 R3: All 7 shipped CLI definitions declare their verified `acp:` blocks (`agy`, `copilot`, `opencode`, `kimi` native; `claude`, `codex`, `pi` with `adapter: true`)
-- [ ] A-004 R4: `src/internal/acp/` implements a stateless JSON-RPC 2.0 stdio client with `proc.Isolate` process-group teardown, 16 MiB line reader, bounded stderr buffer, and zero `net/http` or `crypto/tls` <!-- fail: Close() deadlocks when c.frames fills after caller stops reading (client.go:121,142-149,208), and cmd.Wait() runs concurrently with reading cmd.StdoutPipe() (client.go:106,126-130) -->
+- [x] A-004 R4: `src/internal/acp/` implements a stateless JSON-RPC 2.0 stdio client with `proc.Isolate` process-group teardown, 16 MiB line reader, bounded stderr buffer, and zero `net/http` or `crypto/tls`
 - [x] A-005 R5: `acp.Client` supports `Initialize`, `NewSession`, `SetConfigOption`/`SetModel`/`SetMode`/`ConfigureSession`, `Prompt`, `Cancel`, `session/update` event translation, approval-aware `session/request_permission` handling, `-32601` unknown-RPC reply, and dual-schema `ExtractModels`
 - [x] A-006 R6: `discover: { reader: acp }` is registered with 10 s timeout, reaper accounting, empty-model guard, and 24 h cache integration, and is wired on `copilot.yaml` and `opencode.yaml`
 - [x] A-007 R7: `gig run [role] --stream` emits flushed schema-1 NDJSON (`start`, `thought`, `text`, `tool_start`, `tool_end`, `usage`, `done`, `error`), selects `transport: "acp"` when `acp.argv[0]` is on `PATH`, falls back seamlessly to `transport: "cli"` when absent, and records launch telemetry
@@ -166,14 +166,14 @@ The `acp.Client` SHALL support ACP v1 (`protocolVersion: 1`): `Initialize`, `New
 ### Edge Cases & Error Handling
 
 - [x] A-016 R1: Invalid `acp.argv` (empty, empty element, `{placeholder}`) and literal secrets in `acp.env` fail validation without echoing secret values
-- [ ] A-017 R4: Large single-line `session/new` payloads (>64 KiB) parse cleanly and context cancellation tears down child process groups without orphan processes <!-- fail: Close() deadlocks on <-c.readerDone when >32 frames are buffered during context cancellation (client.go:142-149,208) -->
+- [x] A-017 R4: Large single-line `session/new` payloads (>64 KiB) parse cleanly and context cancellation tears down child process groups without orphan processes
 - [x] A-018 R6: ACP discovery returning 0 models fails open with a warning and does not poison the 24 h model cache
 - [x] A-019 R7: CLI fallback chunk streaming never splits multi-byte UTF-8 runes across `text` events, and missing `$VAR` in `acp.env` fails cleanly before emitting NDJSON
 
 ### Code Quality
 
 - [x] A-020 Pattern consistency: New code follows existing `internal/clis`, `internal/models`, `internal/launch`, `internal/proc`, and `cmd/gig` naming, error-handling, and test conventions
-- [ ] A-021 No unnecessary duplication: Existing utilities (`proc.Isolate`, `proc.ExitStatus`, `clis.IsEnvRef`/`IsEnvToggle`, `clis.checkArgvCommand`, `launch.Env`, `launch.Find`, `launch.TrimPromptNewlines`, `startPing`) are reused rather than duplicated <!-- fail: runStreamedCLI and prompt-prep in src/internal/launch/stream.go:211-309 duplicate runAgent and Launch.Run in src/internal/launch/exec_unix.go:38-107 -->
+- [x] A-021 No unnecessary duplication: Existing utilities (`proc.Isolate`, `proc.ExitStatus`, `clis.IsEnvRef`/`IsEnvToggle`, `clis.checkArgvCommand`, `launch.Env`, `launch.Find`, `launch.TrimPromptNewlines`, `startPing`) are reused rather than duplicated
 - [x] A-022 Focused functions: No god functions (>50 lines without clear justification) and no magic strings/numbers without named constants (`fab/project/code-quality.md`)
 - [x] A-023 TDD git history: Failing `test:` commits precede their paired implementation commits for each of the four parts (Constitution IX)
 
@@ -190,11 +190,6 @@ The `acp.Client` SHALL support ACP v1 (`protocolVersion: 1`): `Initialize`, `New
 ## Deletion Candidates
 
 None — this change adds new functionality without making existing code redundant.
-
-## Deferred Findings
-
-- should-fix — `src/internal/launch/stream.go:96-175`, `src/internal/models/acp.go:20-89` — `runACP` (80 lines) and `discoverACP` (70 lines) exceed the 50-line guideline in `fab/project/code-quality.md`; extracting signal-forwarding setup and row mapping keeps both focused.
-- should-fix — `src/internal/launch/stream.go:234-255` — `runCLI` emits the `start` NDJSON event before `cmd.Start()`, so a post-`LookPath` spawn failure returns an error after writing an orphan `start` line with no `done` event.
 
 ## Assumptions
 
