@@ -8,8 +8,8 @@ progress:
     intake: done
     apply: done
     review: done
-    hydrate: active
-    ship: pending
+    hydrate: done
+    ship: active
     review-pr: pending
 plan:
     generated: true
@@ -32,14 +32,15 @@ stage_metrics:
     intake: {started_at: "2026-12-19T19:14:34Z", driver: fab-new, iterations: 1, completed_at: "2026-12-19T19:22:02Z", first_started_at: "2026-12-19T19:14:34Z", active_s: 180}
     apply: {started_at: "2026-12-19T19:56:48Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-19T20:01:38Z", first_started_at: "2026-12-19T19:22:02Z", active_s: 1850}
     review: {started_at: "2026-12-19T20:01:38Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-19T20:05:38Z", first_started_at: "2026-12-19T19:48:02Z", active_s: 766}
-    hydrate: {started_at: "2026-12-19T20:05:38Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-19T20:05:38Z"}
+    hydrate: {started_at: "2026-12-19T20:05:38Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:08:34Z", first_started_at: "2026-12-19T20:05:38Z", active_s: 176}
+    ship: {started_at: "2026-12-19T20:08:34Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-19T20:08:34Z"}
 prs: []
 base_branch: main
 change_type_source: explicit
 true_impact:
-    added: 4394
+    added: 4398
     deleted: 85
-    net: 4309
+    net: 4313
     excluding:
         added: 3689
         deleted: 63
@@ -48,8 +49,9 @@ true_impact:
         added: 1948
         deleted: 26
         net: 1922
-    computed_at: "2026-12-19T20:01:38Z"
-    computed_at_stage: apply
+    computed_at: "2026-12-19T20:08:34Z"
+    computed_at_stage: hydrate
+summary: 'Add acp: facts, stateless internal/acp stdio client, discover: { reader: acp } (copilot, opencode), and gig run --stream NDJSON'
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-19T20:05:38Z
+last_updated: 2026-12-19T20:08:34Z

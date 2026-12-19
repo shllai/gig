@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "gig commands for role lookup, the terminal roster and menu, agent launches (start, run, switch) and telemetry, CLI definitions and install/upgrade, auth readiness and skill directories, chat location/stats/export/import, lifecycle hooks, MCP server config, doctor checks, model discovery, presets, hooks, roles and aliases. Covers completion, suggestions, output and exit codes."
+description: "gig commands for role lookup, the terminal roster and menu, agent launches (start, run, run --stream NDJSON, switch) and telemetry, CLI definitions and install/upgrade, auth readiness and skill directories, chat location/stats/export/import, lifecycle hooks, MCP server config, doctor checks, model discovery, presets, hooks, roles and aliases. Covers completion, suggestions, output and exit codes."
 ---
 # CLI Commands
 
@@ -99,7 +99,7 @@ For `__complete` and `__completeNoDesc`, the scan sees only the words between th
 Completion follows the same command precedence. Cobra searches for a subcommand before gig scans the arguments. For example, with a preset named `models`, `gig --json -p models review` dispatches `models` and fails on `-p`. Completion on that line also dispatches `models` and offers no role. The rewrite installs Cobra's default `help` and `completion` commands before its search, so presets of those names are handled the same way.
 
 ### Requirement: `gig start [role] [-- args...]` and `gig run [role] [prompt] [-- args...]`
-`gig start` and `gig run` SHALL launch the agent that a single-role `gig who` lookup would name. They accept the same optional `role` (default `session`), the overrides `--preset` (`-p`), `--cli` (`-c`), `--model` (`-m`), `--effort` (`-e`) in all the same spellings and `--approval`, and `--json`. They share its preset and CLI selection, hook stage, model, effort and approval precedence, and warnings. `start` also accepts `--resume` and `--fork`; `run` does not.
+`gig start` and `gig run` SHALL launch the agent that a single-role `gig who` lookup would name. They accept the same optional `role` (default `session`), the overrides `--preset` (`-p`), `--cli` (`-c`), `--model` (`-m`), `--effort` (`-e`) in all the same spellings and `--approval`, and `--json`. `gig run` also accepts `--stream` (boolean) to emit structured schema-1 NDJSON events on stdout. They share preset and CLI selection, hook stage, model, effort and approval precedence, and warnings. `start` also accepts `--resume` and `--fork`; `run` does not.
 
 `start` accepts at most one positional before `--`. `run` accepts at most two. One positional always names the role, so a prompt argument requires naming the role first. Excess positionals produce a usage error (exit 2) with `gig: accepts at most 1 arg(s) before --, received N` for `start` and the role shorthand, or `gig: accepts at most 2 arg(s) before --, received N` for `run`. A single positional that fails role validation, such as `gig run "do it"`, produces the invalid role name usage error.
 
@@ -133,7 +133,13 @@ Pre-launch checks in `launch.Prepare` run before the hint, stdin reads or prompt
 
 Both commands call the toolkit's telemetry library after role resolution and successful launch preparation. It records the use in a local file and starts `shll telemetry flush` in the background; gig makes no network request. `start` waits at most 300 ms for the record before replacing gig. `run` records beside the child and waits at most 300 ms after the run returns. The library controls whether a use is due. See [Usage Telemetry](/cli/telemetry.md).
 
-With `--json` before `--`, a gig failure before the agent starts (usage error, unknown preset or CLI, no headless form, binary not on `PATH`, unset env reference, no `$HOME`) prints the schema-1 error envelope on stdout as well as `gig: <message>` on stderr. A successful launch prints nothing from gig on stdout, `--json` or not. The definition side (`prompt`, `env`) is in [agent-cli-definitions](/resolution/agent-cli-definitions.md).
+With `--json` before `--`, a gig failure before the agent starts (usage error, unknown preset or CLI, no headless form, binary not on `PATH`, unset env reference, no `$HOME`) prints the schema-1 error envelope on stdout as well as `gig: <message>` on stderr. A successful non-stream launch prints nothing from gig on stdout, `--json` or not. The definition side (`prompt`, `env`) is in [agent-cli-definitions](/resolution/agent-cli-definitions.md).
+
+**`gig run --stream`** (`PrepareStream` / `StreamLaunch` in `src/internal/launch/stream.go`):
+- Without `--stream`, `gig run` is byte-identical.
+- With `--stream`, `PrepareStream` runs all pre-launch checks before emitting any NDJSON line (honoring `--json` error envelopes on failure):
+  - When `def.Can.ACP` (`command.acp` non-empty) AND `exec.LookPath(command.acp[0])` succeeds (`exec.ErrDot` still fails cleanly), gig selects `transport: "acp"`, merges `def.Env` with `def.ACP.Env` (`ACP` env wins on key collision) via `launch.Env`, and appends `--` extra args to `command.acp`. After `startPing()`, `runACP` spawns `internal/acp`, initializes, opens a session in `cwd`, applies `ConfigureSession(model, effort, approval)`, emits `start` (`transport: "acp"`, `session_id`), streams `Prompt` events (`thought`, `text`, `tool_start`, `tool_end`, `usage`, `error`), sends `session/cancel` on forwarded signals (`128 + sig`, `stop_reason: "cancelled"`), and emits `done`.
+  - Otherwise (no `acp.argv` or `acp.argv[0]` missing from `PATH`), gig falls back transparently to `Prepare(d, Run, extra, environ)` (`transport: "cli"`). After `startPing()`, `runCLI` shares `prepareChildPrompt` and `runAgent` from `exec_unix.go`, emitting `start` via `onStart` only after `cmd.Start()` succeeds (preventing orphan `start` lines on spawn errors), streaming stdout through `utf8StreamWriter` (which never splits multi-byte UTF-8 runes across `text` events and flushes any remainder on EOF), passing child stderr through to gig's stderr, and emitting `done` (`stop_reason: "end_turn"` on exit `0`, `"error"` otherwise) while exiting with the child's exit code.
 
 #### Scenario: Extra arguments reach the agent
 - **GIVEN** a `codex` on `PATH`
@@ -201,7 +207,7 @@ run        codex exec --dangerously-bypass-approvals-and-sandbox -m gpt-5.6-sol 
 To determine `INSTALLED`, gig applies the launch's placeholder substitution and empty-argument drop rule to the flattened `start` and checks the first surviving argument. The values come from the definition's `session` model and effort, the literal role `session`, and the working directory's basename for `{dir}`. Gig loads only CLI definitions for this check. It reads the working directory only when `{dir}` affects the surviving executable. If that read fails, the affected definition reports `no` and the list still succeeds. `launch.Find` checks an explicit path when the argument contains `/` and otherwise searches the caller's `PATH`, rejecting a working-directory match reported as `exec.ErrDot`. An empty command also reports `no`. See [agent-cli-definitions](/resolution/agent-cli-definitions.md#requirement-empty-placeholder-drop).
 
 ### Requirement: `gig clis show <name>`
-`gig clis show <name> [--json]` SHALL show one definition flattened through `extends`, with placeholders left unsubstituted. Human form is a first line `# <name> (shipped)` or `# <name> (user: <path>)` followed by the definition as YAML. JSON `result` is `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, mcp?, auth?, install?, start_prompt?, verified?, installed}`; each optional key is omitted when the flattened definition has none, `discover` is `{reader}` or `{argv}`, `chat` is the chat facts, and `installed` uses the same lookup as `gig clis`. Human form prints the new keys as their YAML blocks. Exactly one argument is required. See [agent-cli-definitions](/resolution/agent-cli-definitions.md).
+`gig clis show <name> [--json]` SHALL show one definition flattened through `extends`, with placeholders left unsubstituted. Human form is a first line `# <name> (shipped)` or `# <name> (user: <path>)` followed by the definition as YAML. JSON `result` is `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, mcp?, acp?, auth?, install?, start_prompt?, verified?, installed}`; each optional key is omitted when the flattened definition has none, `discover` is `{reader}` or `{argv}`, `chat` is the chat facts, and `installed` uses the same lookup as `gig clis`. Human form prints the new keys as their YAML blocks. Exactly one argument is required. See [agent-cli-definitions](/resolution/agent-cli-definitions.md).
 
 ### Requirement: `gig clis install <cli>` and `gig clis upgrade <cli>`
 `gig clis install <cli>` and `gig clis upgrade <cli>` SHALL resolve and run a CLI's (or, with `--acp`, its separate ACP adapter's) declared package-manager command via `src/internal/install` (`clisManageCmd` in `src/cmd/gig/clis.go`). Both accept `--method <mgr>`, `--acp`, `--dry-run`, and `--json`, require exactly one positional `<cli>` (`usageArgs(cobra.ExactArgs(1))`), and never record usage telemetry (Constitution § Usage Telemetry).
@@ -394,9 +400,9 @@ After the summary the command prints one line on stderr, `gig models <cli> lists
 - **THEN** exit 0, the `a` row reads `1`, `-`, `definition`, and stderr carries `a`'s warning and then the hint as its last line
 
 #### Scenario: A CLI without discovery
-- **GIVEN** the shipped set and no cache
-- **WHEN** `gig models copilot --json` runs
-- **THEN** exit 0, one entry with `discovery: "none"` and `from: "definition"`, copilot's definition models, and no warnings
+- **GIVEN** a user definition `plain` with no `discover` key and `roles.worker.model: zz-model`
+- **WHEN** `gig models plain --json` runs
+- **THEN** exit 0, one entry with `discovery: "none"` and `from: "definition"`, `plain`'s definition models, and no warnings
 
 #### Scenario: Nothing answered
 - **GIVEN** user CLI `a` whose discovery exits 1 and no cache entry

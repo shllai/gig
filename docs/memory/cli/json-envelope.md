@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Schema-1 JSON success and error envelopes for role decisions, rosters, CLI definitions and install/upgrade, auth status, chat path/stats/export/import, switch --prepare, skill directories, lifecycle events, MCP server configs, doctor checks, models, presets, hooks, roles and aliases. Covers export bundles, cached models, built-in marks and write refusals."
+description: "Schema-1 JSON success and error envelopes plus gig run --stream NDJSON events for role decisions, rosters, CLI definitions and install/upgrade, auth status, chat path/stats/export/import, switch --prepare, skill directories, lifecycle events, MCP server configs, doctor checks, models, presets, hooks, roles and aliases. Covers export bundles, cached models, built-in marks and write refusals."
 ---
 # JSON Envelope
 
@@ -19,9 +19,9 @@ A success envelope SHALL contain `schema: 1`, `result` and `warnings`. The `warn
 `result` SHALL carry `role`, `registered`, `preset`, `cli`, `model`, `effort`, `command`, `env`, `can` and `skill_prefix`, plus `approval`, `start_prompt` and `chat` when set.
 
 - `approval` is the resolved approval mode (`"bypass"`, `"ask"`, or `"plan"`) and is omitted when the definition declares no `approval` block.
-- `command` is `{start, run?, prompt}`. `start` and `run` are JSON arrays of strings after placeholder substitution. `run` is omitted when the definition has no headless form.
+- `command` is `{start, run?, acp?, prompt}`. `start`, `run`, and `acp` are JSON arrays of strings (`start` and `run` after placeholder substitution). `run` is omitted when the definition has no headless form; `acp` is omitted when `can.acp` is false.
 - `env` is the definition's `env` map of `$NAME` references and boolean toggle literals (`"0"`, `"1"`, `"true"`, `"false"`), `{}` when none. `$NAME` references are never expanded.
-- `can` is `{run, effort?, approval?, resume, fork, export, import, native}`.
+- `can` is `{run, effort?, approval?, resume, fork, export, import, acp, native}`.
 - `start_prompt` is the definition's `start_prompt` (`argument` or `flag:<name>`) and is omitted when the definition sets none.
 - `chat` is the `<cli>:<id>` reference given to `--resume`/`--fork`, and is omitted when neither is given. `command.run` is unchanged by resume or fork.
 - `model` and `effort` are empty strings when nothing set them.
@@ -63,12 +63,12 @@ A layer appears even when its `set` is empty. `hook`, `config` and `repo` are sh
 - **THEN** `flag.set` is `{cli: codex}`, the `preset` layer is `{preset claude, {cli: claude}}`, and `result` model and effort come from the `cli` layer
 
 ### Requirement: `gig clis` result
-`result` SHALL be an array in CLI name order with entries of the form `{name, source, path?, description, extends?, can, installed}`. `source` is `shipped` or `user`, `path` appears only for a user definition, `extends` appears when set and `can` is `{run, effort?, approval?, resume, fork, export, import, native}`. The boolean `installed` is always present and uses the same launch executable check as the human list. Skipped definition warnings appear in `warnings`. See [commands](/cli/commands.md#requirement-gig-clis).
+`result` SHALL be an array in CLI name order with entries of the form `{name, source, path?, description, extends?, can, installed}`. `source` is `shipped` or `user`, `path` appears only for a user definition, `extends` appears when set and `can` is `{run, effort?, approval?, resume, fork, export, import, acp, native}`. The boolean `installed` is always present and uses the same launch executable check as the human list. Skipped definition warnings appear in `warnings`. See [commands](/cli/commands.md#requirement-gig-clis).
 
 With `--full`, `result` is an array in the same order whose entries are exactly the [definition object](/cli/json-envelope.md#requirement-gig-clis-show-result) that `gig clis show <name> --json` returns, including `installed`. `--full` requires `--json`.
 
 ### Requirement: `gig clis show` result
-`result` SHALL be the flattened definition: `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, mcp?, auth?, install?, start_prompt?, verified?, installed}`. Each optional key is omitted when the flattened definition has none and is otherwise present:
+`result` SHALL be the flattened definition: `{name, source, path?, description, extends?, meta?, home?, instructions?, commands?, start, run?, approval?, prompt, roles, can, env, skill_prefix, discover?, process?, skills?, screen?, chat?, events?, mcp?, acp?, auth?, install?, start_prompt?, verified?, installed}`. Each optional key is omitted when the flattened definition has none and is otherwise present:
 
 - `approval` is `{default?, modes}`.
 
@@ -83,6 +83,7 @@ With `--full`, `result` is an array in the same order whose entries are exactly 
 - `chat` is `{id, locate?, live?, export?, import?, resume?, fork?}` with the set sub-keys present; `locate` is `{"reader": "<name>"}` or `{"export": [...]}`; `export` and `import` are `{"reader": "<name>"}`.
 - `events` is `{installer: {"reader": "<name>"}, path, disable_env?, config_flag?: {path, section, key}, moments: {<moment>: [{"event", "matcher"?}]}, payload?: {chat_field?, mid_turn_sources?, idle_field?}, reply?, note?}`.
 - `mcp` is `{installer: {"reader": "<name>"}, path, project?, key}`.
+- `acp` is `{argv, adapter?, env?}`.
 - `auth` is `{check?: {files?, env?, argv?}, login?}`.
 - `install` is `{methods?: [{manager, check?, install?, upgrade?}], acp_adapter?: {binary, methods}}`.
 - `start_prompt` is the configured prompt mode.
@@ -234,7 +235,7 @@ If any check has `status: "fail"`, doctor prints the complete success envelope a
   "warnings": [] }
 ```
 
-- `discovery` is the reader name (`agy`, `claude`, `codex`, `kimi`), `command` for an `argv` discovery, or `none`.
+- `discovery` is the reader name (`acp`, `agy`, `claude`, `codex`, `kimi`, `pi`), `command` for an `argv` discovery, or `none`.
 - `from` is `discovered`, `cache`, `stale-cache` or `definition`. `fetched_at` (RFC3339 UTC) is present for the first three and omitted for `definition`.
 - With `--cached`, `from` is `cache` for a fresh matching entry, `stale-cache` for a matching entry outside the freshness window (including a future timestamp), and `definition` for a cache miss or a CLI without discovery. The first two carry the entry's `fetched_at`.
 - Each model is `{id, label, efforts, default, source}` plus `context_window` (an integer count of tokens) only when a discovery source reported one, which the codex, kimi and pi readers do. `efforts` is an array (`[]` when none), `source` is `tool`, `alias` or `definition`, and `default` is true on at most one model. Order is discovered models in reader order, then definition-only models sorted.
@@ -297,6 +298,22 @@ Field-specific refusals from `put`, `put --check`, `set`, `unset`, `cp` and `mv`
 | `roles.<role>.effort` | Effort outside the offered levels or empty `set` value |
 
 Errors without a specific write field omit `field`. These include malformed stdin JSON, invalid field paths, argument and flag errors, missing `$HOME`, file failures, unknown sources of `cp` or `mv`, and attempts to move a shipped or repo-only source. Errors from `show`, `use` and `rm` omit it as well.
+
+### Requirement: `gig run --stream` NDJSON events
+With `--stream`, `gig run [role] [prompt] --stream` SHALL emit one flushed JSON object per line on stdout (schema 1 NDJSON) once pre-launch checks succeed:
+
+| `type` | Fields (`schema: 1` always present) |
+|---|---|
+| `start` | `cli`, `role`, `transport` (`"acp"` or `"cli"`), plus `model?`, `effort?`, `session_id?` (`omitempty`) |
+| `thought` | `text` |
+| `text` | `text` |
+| `tool_start` | `id`, `name`, `title?` |
+| `tool_end` | `id`, `name`, `status` (`"ok"` or `"error"`) |
+| `usage` | `input_tokens?`, `output_tokens?`, `capacity_tokens?` (`*int` pointers so `0` is preserved when reported) |
+| `error` | `message` |
+| `done` | `exit_code` (always emitted, including `0`), `stop_reason?` (`"end_turn"`, `"max_tokens"`, `"cancelled"`, `"error"`) |
+
+Pre-launch failures (unknown preset/CLI, unsupported `--approval`, missing `$ENV` ref, missing binary when neither ACP nor CLI is available) emit nothing to stdout unless `--json` is passed, in which case the standard schema-1 error envelope is written.
 
 ## Design Decisions
 
