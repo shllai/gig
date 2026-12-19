@@ -9,7 +9,7 @@ progress:
     apply: done
     review: done
     hydrate: done
-    ship: active
+    ship: done
     review-pr: pending
 plan:
     generated: true
@@ -33,14 +33,15 @@ stage_metrics:
     apply: {started_at: "2026-12-19T19:56:48Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-19T20:01:38Z", first_started_at: "2026-12-19T19:22:02Z", active_s: 1850}
     review: {started_at: "2026-12-19T20:01:38Z", driver: fab-fff, iterations: 2, completed_at: "2026-12-19T20:05:38Z", first_started_at: "2026-12-19T19:48:02Z", active_s: 766}
     hydrate: {started_at: "2026-12-19T20:05:38Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:08:34Z", first_started_at: "2026-12-19T20:05:38Z", active_s: 176}
-    ship: {started_at: "2026-12-19T20:08:34Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-19T20:08:34Z"}
-prs: []
+    ship: {started_at: "2026-12-19T20:08:34Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:09:57Z", first_started_at: "2026-12-19T20:08:34Z", active_s: 83}
+prs:
+    - https://github.com/shllai/gig/pull/75
 base_branch: main
 change_type_source: explicit
 true_impact:
-    added: 4398
-    deleted: 85
-    net: 4313
+    added: 4579
+    deleted: 118
+    net: 4461
     excluding:
         added: 3689
         deleted: 63
@@ -49,9 +50,9 @@ true_impact:
         added: 1948
         deleted: 26
         net: 1922
-    computed_at: "2026-12-19T20:08:34Z"
-    computed_at_stage: hydrate
+    computed_at: "2026-12-19T20:09:57Z"
+    computed_at_stage: ship
 summary: 'Add acp: facts, stateless internal/acp stdio client, discover: { reader: acp } (copilot, opencode), and gig run --stream NDJSON'
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-19T20:08:34Z
+last_updated: 2026-12-19T20:09:57Z
