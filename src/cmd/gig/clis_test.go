@@ -1297,7 +1297,7 @@ func TestClisShow_StaticFactsAndFullSurfacing(t *testing.T) {
 	if compact.exit != 0 {
 		t.Fatalf("clis --json: exit %d, stderr %q", compact.exit, compact.stderr)
 	}
-	for _, forbidden := range []string{`"meta"`, `"home"`, `"instructions"`, `"commands"`, `"auth"`} {
+	for _, forbidden := range []string{`"meta"`, `"home"`, `"instructions"`, `"commands"`, `"auth"`, `"install"`} {
 		if strings.Contains(compact.stdout, forbidden) {
 			t.Errorf("compact gig clis --json must omit %s:\n%s", forbidden, compact.stdout)
 		}
@@ -1309,11 +1309,67 @@ func TestClisShow_StaticFactsAndFullSurfacing(t *testing.T) {
 	}
 	for _, row := range full.Result {
 		name := rowName(t, row)
-		for _, key := range []string{"meta", "home", "instructions"} {
+		for _, key := range []string{"meta", "home", "instructions", "install"} {
 			if jsonEmpty(row[key]) {
 				t.Errorf("%s: --full row lacks %q", name, key)
 			}
 		}
+	}
+}
+
+func TestClisShow_InstallFactsSurfacing(t *testing.T) {
+	for _, name := range []string{"claude", "codex", "pi"} {
+		show := clisShowJSON(t, opts{}, name)
+		if jsonEmpty(show["install"]) {
+			t.Errorf("%s: clis show --json lacks install", name)
+		}
+		var inst struct {
+			Methods    []any `json:"methods"`
+			ACPAdapter *struct {
+				Binary string `json:"binary"`
+			} `json:"acp_adapter"`
+		}
+		if err := json.Unmarshal(show["install"], &inst); err != nil {
+			t.Fatalf("%s: unmarshal install: %v", name, err)
+		}
+		if len(inst.Methods) == 0 || inst.ACPAdapter == nil || inst.ACPAdapter.Binary == "" {
+			t.Errorf("%s: unexpected install = %s", name, show["install"])
+		}
+	}
+	for _, name := range []string{"agy", "copilot", "opencode", "kimi"} {
+		show := clisShowJSON(t, opts{}, name)
+		var inst struct {
+			Methods    []any `json:"methods"`
+			ACPAdapter any   `json:"acp_adapter"`
+		}
+		if err := json.Unmarshal(show["install"], &inst); err != nil {
+			t.Fatalf("%s: unmarshal install: %v", name, err)
+		}
+		if len(inst.Methods) == 0 || inst.ACPAdapter != nil {
+			t.Errorf("%s: native ACP CLI should have methods and no acp_adapter, got %s", name, show["install"])
+		}
+	}
+
+	human := runEnv(t, opts{}, "clis", "show", "claude")
+	if human.exit != 0 {
+		t.Fatalf("exit %d, stderr %q", human.exit, human.stderr)
+	}
+	for _, want := range []string{"install:", "manager: brew", "acp_adapter:", "binary: claude-agent-acp"} {
+		if !strings.Contains(human.stdout, want) {
+			t.Errorf("clis show claude human output missing %q:\n%s", want, human.stdout)
+		}
+	}
+}
+
+func TestClis_InvalidInstallFactsFailOpen(t *testing.T) {
+	home := t.TempDir()
+	path := writeCLI(t, home, "badinst", "start: [badinst]\ninstall: { methods: [{ manager: apt, install: [apt, install, badinst] }] }\n")
+	env, r := clisJSON(t, opts{home: home})
+	if find(env.Result, "badinst") != nil {
+		t.Error("invalid badinst definition must be skipped")
+	}
+	if !strings.Contains(r.stderr, path) || !strings.Contains(r.stderr, "not a known manager") {
+		t.Errorf("stderr = %q, want warning naming %s and invalid manager", r.stderr, path)
 	}
 }
 
