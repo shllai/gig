@@ -8,8 +8,8 @@ progress:
     intake: done
     apply: done
     review: done
-    hydrate: active
-    ship: pending
+    hydrate: done
+    ship: active
     review-pr: pending
 plan:
     generated: true
@@ -32,24 +32,26 @@ stage_metrics:
     intake: {started_at: "2026-12-19T20:27:17Z", driver: fab-new, iterations: 1, completed_at: "2026-12-19T20:34:27Z", first_started_at: "2026-12-19T20:27:17Z", active_s: 158}
     apply: {started_at: "2026-12-19T20:34:27Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T20:52:34Z", first_started_at: "2026-12-19T20:34:27Z", active_s: 1087}
     review: {started_at: "2026-12-19T20:52:34Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T21:00:55Z", first_started_at: "2026-12-19T20:52:34Z", active_s: 501}
-    hydrate: {started_at: "2026-12-19T21:00:55Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-19T21:00:55Z"}
+    hydrate: {started_at: "2026-12-19T21:00:55Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-19T21:03:53Z", first_started_at: "2026-12-19T21:00:55Z", active_s: 178}
+    ship: {started_at: "2026-12-19T21:03:53Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-19T21:03:53Z"}
 prs: []
 base_branch: main
 change_type_source: explicit
 true_impact:
-    added: 2607
+    added: 2985
     deleted: 322
-    net: 2285
+    net: 2663
     excluding:
-        added: 2377
+        added: 2375
         deleted: 306
-        net: 2071
+        net: 2069
     tests:
-        added: 961
+        added: 959
         deleted: 17
-        net: 944
-    computed_at: "2026-12-19T20:52:34Z"
-    computed_at_stage: apply
+        net: 942
+    computed_at: "2026-12-19T21:03:53Z"
+    computed_at_stage: hydrate
+summary: Add cumulative session stats and offline pricing to gig chat stats across all 7 CLIs, plus local non-secret quota facts and gig quota
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-19T21:00:55Z
+last_updated: 2026-12-19T21:03:53Z
