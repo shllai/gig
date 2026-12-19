@@ -22,31 +22,58 @@ it is newer. The `run` column says whether the CLI has a headless form.
 
 See the [install guide](install.md) to add gig to a machine.
 
+## Approval modes
+
+Each definition may declare `approval: { default, modes }` using the closed mode
+vocabulary `bypass`, `ask`, and `plan`, and splice `{approval}` as a standalone
+argument in `start` and `run`. All 7 shipped CLIs default to `bypass` so default
+launches remain unchanged. Pass `--approval <bypass|ask|plan>` to `gig who`,
+`gig start`, or `gig run` as a one-launch override (never saved in presets);
+requesting a mode a CLI does not declare exits `1` naming its supported modes
+(`can.approval`).
+
+| CLI | Supported modes | `bypass` (default) | `ask` | `plan` |
+|---|---|---|---|---|
+| `agy` | `bypass`, `ask`, `plan` | `--dangerously-skip-permissions` | *(no flags)* | `--mode plan` |
+| `claude` | `bypass`, `ask`, `plan` | `--permission-mode bypassPermissions` | *(no flags)* | `--permission-mode plan` |
+| `codex` | `bypass`, `ask` | `--dangerously-bypass-approvals-and-sandbox` | *(no flags)* | — |
+| `copilot` | `bypass`, `ask`, `plan` | `--yolo` | *(no flags)* | `--plan` |
+| `kimi` | `bypass`, `ask`, `plan` | `--auto` *(start only)* | *(no flags)* | `--plan` *(start only)* |
+| `opencode` | `bypass`, `ask` | `--auto` | *(no flags)* | — |
+| `pi` | `bypass` | *(no flags)* | — | — |
+
 ## Lifecycle events
 
 A **moment** is a point in an agent's turn a CLI can run a command at. gig's
 vocabulary is `session_start`, `turn_start`, `tool_start`, `tool_end`, `waiting`
-(the agent needs a person), `idle` (the turn ended) and `session_end`. Each
-definition maps its CLI's own native events onto these moments under `events:`.
+(the agent needs a person), `idle` (the turn ended), `session_end`, `compact`
+(context compaction), `subagent_start`, and `subagent_end`. Each definition maps
+its CLI's own native events onto these moments under `events:`. All 7 shipped
+definitions also set `events.disable_env: GIG_HOOKS_DISABLED` so callers can
+suppress installed hooks during automated probes by setting `GIG_HOOKS_DISABLED=1`.
 `gig events install --by <tool> -- <argv…>` writes a marked entry for every
 moment of every installed CLI (or the `--cli` named ones), substituting
 `{cli}`, `{moment}`, `{chat_field}`, `{mid_turn_sources}` and `{idle_field}`
-into the argv at install time. The entry receives the CLI's payload on stdin
-unchanged, discards its own output and always exits 0, so a hook can never
-inject context, answer a permission or block a tool. `gig events rm --by <tool>`
-removes only that tool's entries, `gig events status` reports current, stale and
-dangling entries, and `gig doctor` adds an `events:<cli>` row per installed CLI
-that holds marked entries. An events path may not contain a `..` component.
+into the argv at install time. When a CLI declares `events.config_flag` (such as
+Codex's `features.codex_hooks` in `${CODEX_HOME:-~/.codex}/config.toml`), install
+atomically enables it and records ownership in `events.d/<tool>.yaml`;
+`gig events rm --by <tool>` removes only that tool's entries and reverts
+`config_flag` when no other marked tool remains and the user had not already set
+it `true`. Installed entries receive the CLI's payload on stdin unchanged,
+discard their own output and always exit 0, so a hook can never inject context,
+answer a permission or block a tool. `gig events status` reports current, stale
+and dangling entries, and `gig doctor` adds an `events:<cli>` row per installed
+CLI that holds marked entries. An events path may not contain a `..` component.
 
 | CLI | Installer | Config | Moments (native events) | Chat field | Activation |
 |---|---|---|---|---|---|
-| `agy` | `named-json` | `~/.gemini/config/hooks.json` (key `gig-<tool>`) | session_start (`SessionStart`), turn_start (`PreInvocation`), tool_start (`PreToolUse`), tool_end (`PostToolUse`), idle (`Stop`, gated on `fullyIdle`); no waiting or session_end | `conversationId` | restart; prints nothing (a `PreToolUse` hook that prints `{}` denies the tool call) |
-| `claude` | `nested-json` | `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` | session_start (`SessionStart`), turn_start (`UserPromptSubmit`), tool_start (`PreToolUse`), tool_end (`PostToolUse`), waiting (`Notification`: permission_prompt\|elicitation_dialog\|agent_needs_input), idle (`Notification`: idle_prompt, `Stop`, `StopFailure`), session_end (`SessionEnd`) | `session_id` | restart |
-| `codex` | `nested-json` | `${CODEX_HOME:-~/.codex}/hooks.json` | session_start, turn_start, tool_start, tool_end (`PostToolUse`), waiting (`PermissionRequest`), idle (`Interrupt`, `Stop`), session_end | `session_id` | trust under `/hooks`, then restart |
-| `copilot` | `hook-file` | `${COPILOT_HOME:-~/.copilot}/hooks/gig-<tool>.json` | session_start (`sessionStart`), turn_start (`userPromptSubmitted`), tool_start (`preToolUse`), tool_end (`postToolUse`), waiting (`permissionRequest`, `notification`), idle (`notification` agent_idle, `agentStop`), session_end (`sessionEnd`) | `sessionId` | restart |
-| `kimi` | `toml-block` | `${KIMI_CODE_HOME:-~/.kimi-code}/config.toml` | session_start, turn_start (`TurnStarted`), tool_start, tool_end, waiting, idle (`Interrupt`, `Stop`, `StopFailure`), session_end | `session_id` | start a new session |
-| `opencode` | `opencode-plugin` | `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/gig-<tool>.js` | session_start (`session.created`), turn_start (`session.status` busy), waiting (`permission.asked`), idle (`session.idle`) | `session_id` | restart |
-| `pi` | `pi-extension` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/extensions/gig-<tool>.js` | session_start, turn_start (`agent_start`), tool_start (`tool_execution_start`), tool_end (`tool_execution_end`), waiting (`ui_prompt_start`), idle (`agent_settled`), session_end (`session_shutdown`) | `session_id` | `/reload` or restart |
+| `agy` | `named-json` | `~/.gemini/config/hooks.json` (key `gig-<tool>`) | session_start (`SessionStart`), turn_start (`PreInvocation`), tool_start (`PreToolUse`), tool_end (`PostToolUse`), idle (`Stop`, gated on `fullyIdle`); no waiting, session_end, compact, or subagent events | `conversationId` | restart; prints nothing (a `PreToolUse` hook that prints `{}` denies the tool call) |
+| `claude` | `nested-json` | `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json` | session_start (`SessionStart`), turn_start (`UserPromptSubmit`), tool_start (`PreToolUse`), tool_end (`PostToolUse`), waiting (`Notification`: permission_prompt\|elicitation_dialog\|agent_needs_input), idle (`Notification`: idle_prompt, `Stop`, `StopFailure`), session_end (`SessionEnd`), compact (`PreCompact`, `PostCompact`), subagent_start (`SubagentStart`), subagent_end (`SubagentStop`) | `session_id` | restart |
+| `codex` | `nested-json` | `${CODEX_HOME:-~/.codex}/hooks.json` (+ `config.toml`) | session_start, turn_start, tool_start, tool_end (`PostToolUse`), waiting (`PermissionRequest`), idle (`Interrupt`, `Stop`), session_end, compact (`PreCompact`, `PostCompact`), subagent_start (`SubagentStart`), subagent_end (`SubagentStop`) | `session_id` | `features.codex_hooks` auto-enabled; trust under `/hooks`, then restart |
+| `copilot` | `hook-file` | `${COPILOT_HOME:-~/.copilot}/hooks/gig-<tool>.json` | session_start (`sessionStart`), turn_start (`userPromptSubmitted`), tool_start (`preToolUse`), tool_end (`postToolUse`), waiting (`permissionRequest`, `notification`), idle (`notification` agent_idle, `agentStop`), session_end (`sessionEnd`), compact (`PreCompact`), subagent_start (`SubagentStart`), subagent_end (`SubagentStop`) | `sessionId` | restart |
+| `kimi` | `toml-block` | `${KIMI_CODE_HOME:-~/.kimi-code}/config.toml` | session_start, turn_start (`TurnStarted`), tool_start, tool_end, waiting, idle (`Interrupt`, `Stop`, `StopFailure`), session_end, compact (`PreCompact`, `PostCompact`), subagent_start (`SubagentStart`), subagent_end (`SubagentStop`) | `session_id` | start a new session |
+| `opencode` | `opencode-plugin` | `${XDG_CONFIG_HOME:-~/.config}/opencode/plugins/gig-<tool>.js` | session_start (`session.created`), turn_start (`session.status` busy), waiting (`permission.asked`), idle (`session.idle`), compact (`session.compaction.started`, `session.compaction.ended`) | `session_id` | restart |
+| `pi` | `pi-extension` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/extensions/gig-<tool>.js` | session_start, turn_start (`agent_start`), tool_start (`tool_execution_start`), tool_end (`tool_execution_end`), waiting (`ui_prompt_start`), idle (`agent_settled`), session_end (`session_shutdown`), compact (`session_before_compact`, `session_compact`) | `session_id` | `/reload` or restart |
 
 ## Static CLI facts and authentication readiness
 

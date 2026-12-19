@@ -5,12 +5,12 @@ People and tools such as `fab` and `hexokit` use the same commands. Generate she
 
 ## Commands
 
-- `gig who [role] [-p P] [-c C] [-m M] [-e E] [--json]` —
-  the decision for a role (default `session`). Flags are one-launch, never saved.
+- `gig who [role] [-p P] [-c C] [-m M] [-e E] [--approval bypass|ask|plan] [--json]` —
+  the decision for a role (default `session`). Flags are one-launch, never saved; `--approval` defaults to the CLI's `approval.default` (`bypass` for all 7 shipped CLIs) and exits 1 if the CLI does not declare the requested mode.
 - Use `gig who --all [--preset P] [--json]` for the roster, with shipped roles first
   and registered roles by name. Bare `gig` opens an interactive menu on a terminal.
 - `gig start [role]` starts the agent; `--resume`/`--fork <cli>:<id>` reopen or branch a chat. `gig run [role] [prompt]`
-  takes a prompt argument or stdin. Both take lookup flags and `[-- args…]`; `gig <role>` is `gig start <role>`, and `gig <alias>` starts the alias's role. Commands win. `gig switch <source>` moves a live `<cli>:<id>`, export ID, dir or `.tar.gz` across CLIs/presets/`--cwd` (`--mode auto|native|canonical|prompt`, `--summary F|-`, `--redact`, `--prepare [--json]` without exec/telemetry).
+  takes a prompt argument or stdin. Both take lookup flags (including `--approval`) and `[-- args…]`; `gig <role>` is `gig start <role>`, and `gig <alias>` starts the alias's role. Commands win. `gig switch <source>` moves a live `<cli>:<id>`, export ID, dir or `.tar.gz` across CLIs/presets/`--cwd` (`--mode auto|native|canonical|prompt`, `--summary F|-`, `--redact`, `--prepare [--json]` without exec/telemetry).
 - `gig clis` lists CLI definitions; `--json --full` returns every fact about each CLI. `INSTALLED` checks the
   session executable; `gig clis show <name>` prints the flattened definition. `gig auth status [cli] [--json]` reports
   non-secret auth readiness (`ready`, `unauthenticated`, `not_installed`, `unknown`) and login commands without reading credentials or echoing output. `gig skills dirs [cli] [--json]` says where skills load.
@@ -23,9 +23,9 @@ People and tools such as `fab` and `hexokit` use the same commands. Generate she
 - `gig chat path <cli>:<id>` names a chat's file (or an exported copy); `chat ls [--cli C] [--cwd DIR] [--limit N]` lists recent chats
   newest first; `chat stats <cli>:<id>` gives `{model, effort, used_tokens, capacity_tokens, capacity_source, output_tokens, tps, observed_at}`
   (exit 1 with no measurement yet); `--resume`/`--fork <cli>:<id>` on `who`/`start` reopen or branch one. Passive commands never print chat content; `chat export <cli>:<id> [--summary F|-] [--no-native] [--redact] [--out F.tar.gz]` saves a private `YYMMDD-xxxxxx` snapshot under `<state>/gig/exports/` (`ls|show|rm|render`), and `chat import <id-or-path> --cli C [--cwd D] [--mode auto|native|canonical|prompt]` restores native (`claude|codex|pi|copilot`) or prompt fallback. All take `--json` (Principle X/XI).
-- `gig events ls [cli]` lists installed CLIs and their moments; `install --by <tool> [--cli C] [--dry-run] -- <argv…>` writes marked hooks
-  (placeholders `{cli}`, `{moment}`, `{chat_field}`, `{mid_turn_sources}`, `{idle_field}`); `rm --by <tool>` removes only that tool's; `status` reports current/stale/dangling. All take `--json`.
-  Entries get the CLI payload on stdin, discard output and always exit 0, so a hook never injects context, answers a permission or blocks a tool (Principle XI).
+- `gig events ls [cli]` lists installed CLIs, their moments (`session_start`, `turn_start`, `tool_start`, `tool_end`, `waiting`, `idle`, `session_end`, `compact`, `subagent_start`, `subagent_end`), and `disable_env` (`GIG_HOOKS_DISABLED`); `install --by <tool> [--cli C] [--dry-run] -- <argv…>` writes marked hooks
+  (placeholders `{cli}`, `{moment}`, `{chat_field}`, `{mid_turn_sources}`, `{idle_field}`) and enables `events.config_flag` (`features.codex_hooks = true` in Codex `config.toml`, tracked in `events.d/<tool>.yaml`); `rm --by <tool>` removes only that tool's entries and reverts `config_flag` when no marked tool remains; `status` reports current/stale/dangling. All take `--json`.
+  Entries get the CLI payload on stdin, discard output, respect `disable_env`, and always exit 0, so a hook never injects context, answers a permission or blocks a tool (Principle XI).
 
 ## Presets
 
@@ -90,9 +90,9 @@ Exit 0 if any CLI answered (always with `--cached` for known CLIs), else 1. `who
 ## Output contract
 
 `gig who --json` prints `{"schema": 1, "result", "sources", "warnings"}`.
-`result`: `role`, `registered`, `preset`, `cli`, `model`, `effort`, `command`
+`result`: `role`, `registered`, `preset`, `cli`, `model`, `effort`, `approval` (when declared), `command`
 (`start` and `run` argv arrays, `run` absent without a headless form; `prompt`),
-`env` (`$NAME` references or boolean toggles `"0"`/`"1"`/`"true"`/`"false"`, never arbitrary values), `can` (`resume`/`fork`), `skill_prefix`, and `chat`/`start_prompt` when set.
+`env` (`$NAME` references or boolean toggles `"0"`/`"1"`/`"true"`/`"false"`, never arbitrary values), `can` (`run`, `effort`, `approval`, `resume`, `fork`, `export`, `import`, `native`), `skill_prefix`, and `chat`/`start_prompt` when set.
 
 - `gig who --all --json` puts the `who` results in a `result` array with `sources`
   inside each entry. It omits top-level `sources` and lists each warning once.
@@ -109,7 +109,7 @@ Exit 0 if any CLI answered (always with `--cached` for known CLIs), else 1. `who
 - `gig models --json` puts an array of `{cli, discovery, from: discovered|cache|
   stale-cache|definition, fetched_at?, models: [{id, label, efforts, default,
   source: tool|alias|definition, context_window?}]}` in `result`. Preset, role, hook and models envelopes omit `sources`.
-- `warnings` is an array and typically also goes to stderr as `warning: …`. Doctor reports warnings in its checks (including non-fatal `auth:<cli>` rows). `auth status` returns `[{cli, installed, status, method?, login?}]`. `events ls` rows are `{cli, installed, installer, path, found, moments, tools, note, detail?}`; `status` rows `{cli, tool, path, present, current, runnable, detail}`; `install`/`rm` give `{by, argv?, dry_run, record, record_error?, clis: [{cli, action, entries?, error?}]}`.
+- `warnings` is an array and typically also goes to stderr as `warning: …`. Doctor reports warnings in its checks (including non-fatal `auth:<cli>` rows). `auth status` returns `[{cli, installed, status, method?, login?}]`. `events ls` rows are `{cli, installed, installer, path, disable_env?, found, moments, tools, note, detail?}`; `status` rows `{cli, tool, path, present, current, runnable, detail}`; `install`/`rm` give `{by, argv?, dry_run, record, record_error?, clis: [{cli, action, entries?, error?}]}`.
 - Without `--json`, commands print aligned text. A write prints one line.
 
 ## Errors and exit codes
@@ -143,7 +143,7 @@ An `env` reference error names the variable.
 
 - `~/.config/gig/clis/<name>.yaml` adds a CLI or replaces a shipped one (`agy`,
   `claude`, `codex`, `copilot`, `kimi`, `opencode`, `pi`); `start`/`run` take `{model}`, `{effort}`, `{dir}`,
-  `{role}` (an empty one drops its argument and the bare flag before it); definitions also carry `meta`, `home`, `instructions`, `commands`, `auth`, `chat` and `start_prompt`.
+  `{role}`, and standalone `{approval}` (an empty `{model}`/`{effort}` drops its argument and the bare flag before it; empty `{approval}` drops only itself); definitions also carry `approval`, `meta`, `home`, `instructions`, `commands`, `auth`, `chat` and `start_prompt`.
 - The config root is always `$HOME/.config/gig/` (`$XDG_CONFIG_HOME` ignored; no
   preference read from env; only the model cache and chat exports honor `$XDG_STATE_HOME`). Don't
   read its files: use `gig preset`, `gig who`.
