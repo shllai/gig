@@ -1,0 +1,20 @@
+{"action":"enter","driver":"fab-new","event":"stage-transition","stage":"intake","ts":"2026-12-19T16:49:59Z"}
+{"args":"Execute step G3 (Declarative install: / upgrade: facts (CLIs \u0026 ACP adapters) + gig clis install|upgrade + doctor install hints) of the plan at /home/ubuntu/code/shllai/gig/fab/plans/sahil/26-12-19-gig-cli-facts-v2.md.","cmd":"fab-new","event":"command","ts":"2026-12-19T16:49:59Z"}
+{"delta":"+5.0","event":"confidence","score":5,"trigger":"calc-score","ts":"2026-12-19T16:51:09Z"}
+{"delta":"-0.1","event":"confidence","score":4.9,"trigger":"calc-score","ts":"2026-12-19T16:51:34Z"}
+{"action":"exit","duration_s":106,"event":"stage-transition","stage":"intake","state":"ready","ts":"2026-12-19T16:51:45Z"}
+{"cmd":"fab-fff","event":"command","ts":"2026-12-19T16:56:09Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"apply","ts":"2026-12-19T16:56:17Z"}
+{"action":"start","cli":"pi","effort":"high","event":"dispatch","kind":"fresh","model":"google-vertex/gemini-4-hydrogen","run":"316055a6","rung":"pane","stage":"apply","ts":"2026-12-19T16:57:51Z"}
+{"action":"done","event":"task","task":"T001","ts":"2026-12-19T16:59:37Z"}
+{"action":"done","event":"task","task":"T002","ts":"2026-12-19T17:05:20Z"}
+{"action":"done","event":"task","task":"T003","ts":"2026-12-19T17:07:01Z"}
+{"action":"done","event":"task","task":"T004","ts":"2026-12-19T17:07:49Z"}
+{"action":"done","event":"task","task":"T005","ts":"2026-12-19T17:08:20Z"}
+{"action":"done","event":"task","task":"T006","ts":"2026-12-19T17:08:50Z"}
+{"action":"done","event":"task","task":"T007","ts":"2026-12-19T17:09:19Z"}
+{"action":"done","event":"task","task":"T008","ts":"2026-12-19T17:09:19Z"}
+{"action":"done","event":"task","task":"T009","ts":"2026-12-19T17:11:47Z"}
+{"action":"end","cli":"pi","duration_s":842,"effort":"high","event":"dispatch","kind":"fresh","model":"google-vertex/gemini-4-hydrogen","run":"316055a6","rung":"pane","stage":"apply","state":"done","ts":"2026-12-19T17:11:53Z"}
+{"action":"exit","driver":"fab-fff","duration_s":952,"event":"stage-transition","stage":"apply","state":"done","ts":"2026-12-19T17:12:09Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"review","ts":"2026-12-19T17:12:09Z"}
