@@ -212,3 +212,82 @@ func TestRecord_BackwardCompatibleAndConfigFlagFields(t *testing.T) {
 		t.Errorf("got = %+v", got)
 	}
 }
+
+func TestConfigFlag_RevertRemovesEmptySectionBeforeAnotherSection(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "config.toml")
+	orig := "[features]\ncodex_hooks = true\n\n[model]\nname = \"gpt-6\"\n"
+	if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cf := testConfigFlag(path)
+
+	revChanged, err := revertConfigFlag(cf, "absent", false)
+	if err != nil || !revChanged {
+		t.Fatalf("revert: changed=%v err=%v", revChanged, err)
+	}
+	body, _ := os.ReadFile(path)
+	want := "[model]\nname = \"gpt-6\"\n"
+	if string(body) != want {
+		t.Errorf("reverted:\n%q\nwant:\n%q", body, want)
+	}
+}
+
+func TestConfigFlag_CRLFNoDoubleCR(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "config.toml")
+	orig := "[model]\r\nname = \"gpt-6\"\r\n"
+	if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cf := testConfigFlag(path)
+
+	_, changed, flipped, prev, err := ensureConfigFlag(cf, false)
+	if err != nil || !changed || !flipped || prev != "absent" {
+		t.Fatalf("ensure: changed=%v flipped=%v prev=%q err=%v", changed, flipped, prev, err)
+	}
+	body, _ := os.ReadFile(path)
+	if strings.Contains(string(body), "\r\r\n") {
+		t.Fatalf("CRLF corruption (double CR) in config.toml: %q", body)
+	}
+	want := "[model]\r\nname = \"gpt-6\"\r\n[features]\r\ncodex_hooks = true\r\n"
+	if string(body) != want {
+		t.Errorf("after ensure:\n%q\nwant:\n%q", body, want)
+	}
+
+	if _, err := revertConfigFlag(cf, prev, false); err != nil {
+		t.Fatal(err)
+	}
+	restored, _ := os.ReadFile(path)
+	if string(restored) != orig {
+		t.Errorf("restored:\n%q\nwant:\n%q", restored, orig)
+	}
+}
+
+func TestConfigFlag_ArrayTableDoesNotCollideWithSection(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "config.toml")
+	orig := "[model]\nname = \"gpt-6\"\n\n[[features]]\ncodex_hooks = false\n"
+	if err := os.WriteFile(path, []byte(orig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cf := testConfigFlag(path)
+
+	_, changed, flipped, prev, err := ensureConfigFlag(cf, false)
+	if err != nil || !changed || !flipped || prev != "absent" {
+		t.Fatalf("ensure: changed=%v flipped=%v prev=%q err=%v", changed, flipped, prev, err)
+	}
+	body, _ := os.ReadFile(path)
+	want := orig + "[features]\ncodex_hooks = true\n"
+	if string(body) != want {
+		t.Errorf("after ensure:\n%q\nwant:\n%q", body, want)
+	}
+
+	if _, err := revertConfigFlag(cf, prev, false); err != nil {
+		t.Fatal(err)
+	}
+	restored, _ := os.ReadFile(path)
+	if string(restored) != orig {
+		t.Errorf("restored:\n%q\nwant:\n%q", restored, orig)
+	}
+}
