@@ -108,14 +108,14 @@ func TestHooksSubscribeAndUnsubscribe_Validation(t *testing.T) {
 	_, o := eventsRig(t, "claude")
 
 	usageCases := [][]string{
-		{"hooks", "subscribe", "--", "xk"},                                       // missing --by
-		{"hooks", "subscribe", "--by", "gig", "--", "xk"},                        // --by gig forbidden
-		{"hooks", "subscribe", "--by", "../bad", "--", "xk"},                     // invalid tool name
-		{"hooks", "subscribe", "--by", "hexokit"},                                // missing --
-		{"hooks", "subscribe", "--by", "hexokit", "--"},                          // empty argv
-		{"hooks", "subscribe", "--by", "hexokit", "--", ""},                      // empty argv[0]
-		{"hooks", "subscribe", "--by", "hexokit", "extra", "--", "xk"},           // positional before --
-		{"hooks", "subscribe", "--by", "hexokit", "--", "xk", "bad\narg"},        // control char
+		{"hooks", "subscribe", "--", "xk"},                                // missing --by
+		{"hooks", "subscribe", "--by", "gig", "--", "xk"},                 // --by gig forbidden
+		{"hooks", "subscribe", "--by", "../bad", "--", "xk"},              // invalid tool name
+		{"hooks", "subscribe", "--by", "hexokit"},                         // missing --
+		{"hooks", "subscribe", "--by", "hexokit", "--"},                   // empty argv
+		{"hooks", "subscribe", "--by", "hexokit", "--", ""},               // empty argv[0]
+		{"hooks", "subscribe", "--by", "hexokit", "extra", "--", "xk"},    // positional before --
+		{"hooks", "subscribe", "--by", "hexokit", "--", "xk", "bad\narg"}, // control char
 		{"hooks", "subscribe", "--by", "hexokit", "--moments", "bogus", "--", "xk"},
 		{"hooks", "subscribe", "--by", "hexokit", "--moments", "idle,", "--", "xk"},
 		{"hooks", "unsubscribe"},

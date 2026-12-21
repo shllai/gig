@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Agent CLI lifecycle hooks: the ten-moment vocabulary, the events: definition key (including disable_env and config_flag), the six built-in installers and their native shapes and marks, the installed command and observer contract, placeholders, safe writes, Codex config.toml auto-enable and revert, the events.d record, path and ownership rules, and gig hooks (alias gig events) ls/install/rm/status plus doctor hooks:<cli> rows."
+description: "Agent CLI lifecycle hooks: ten-moment vocabulary, events: definition key, six built-in installers, observer contract, gig-owned relay install (gig-events:gig, ResolveGigBinary, --adopt with Codex config_flag transfer), subscribers.d/ store, stateless normalized gig hooks emit with 6-ancestor PID walk and 5s isolated fan-out, gig hooks commands, status subscribers, and doctor hooks:<cli> / hook-sub:<tool> rows."
 ---
 # Lifecycle Events
 
@@ -8,9 +8,9 @@ description: "Agent CLI lifecycle hooks: the ten-moment vocabulary, the events: 
 
 ## Overview
 
-A **moment** is a point in an agent's turn a CLI can run a command at. Each CLI definition maps its own native events onto gig's fixed moment vocabulary under `events:` ([agent-cli-definitions](/resolution/agent-cli-definitions.md)). `gig hooks install` (hidden alias `gig events install`) writes the caller's command for every moment into that CLI's own configuration, marked with the installing tool's name; `gig hooks ls`, `gig hooks status` and the doctor `hooks:<cli>` rows inspect what is installed ([commands](/cli/commands.md), [json-envelope](/cli/json-envelope.md)). gig is never in the hot path: the per-CLI payload facts are substituted into the caller's command once, at install time, and the installed command always exits 0 while discarding its own output.
+A **moment** is a point in an agent's turn a CLI can run a command at. Each CLI definition maps its own native events onto gig's fixed moment vocabulary under `events:` ([agent-cli-definitions](/resolution/agent-cli-definitions.md)). Bare `gig hooks install` (hidden alias `gig events install`) installs a single `gig`-owned relay command (`gig-events:gig`, invoking `<gig-bin> hooks emit --cli {cli} --moment {moment}`) into each CLI's own configuration, while consumers subscribe under `~/.config/gig/subscribers.d/<tool>.yaml` via `gig hooks subscribe` without touching any agent CLI config. Legacy `gig hooks install --by <tool> -- <argv…>` remains supported, substituting per-CLI payload facts at install time. When an agent fires a relay hook, stateless `gig hooks emit` normalizes the payload and ancestor agent PID into a schema-1 JSON event and fans it out concurrently to matching subscribers while always exiting 0. `gig hooks ls`, `gig hooks status` and doctor `hooks:<cli>` / `hook-sub:<tool>` rows inspect installed hooks and subscriber runnability ([commands](/cli/commands.md), [json-envelope](/cli/json-envelope.md)).
 
-The installers, command builder, record and status comparison live in `src/internal/events/`; the `events:` definition type and its validation live in `src/internal/clis/`; the command layer is `src/cmd/gig/events.go`.
+The installers, command builder, record, subscriber store, normalization/PID walk, relay fan-out and status comparison live in `src/internal/events/`; the `events:` definition type and its validation live in `src/internal/clis/`; the command layer is `src/cmd/gig/events.go`.
 
 ## Requirements
 
@@ -59,10 +59,43 @@ The installed entry keeps the **observer contract**: the CLI's hook payload reac
 - **THEN** the command receives each argument verbatim and exits 0
 
 ### Requirement: Placeholders
-The argv placeholders `{cli}`, `{moment}`, `{chat_field}`, `{mid_turn_sources}` (comma-joined) and `{idle_field}` SHALL be substituted textually inside each argv element, per CLI and moment, at install time. A placeholder with no value becomes the empty string; an element that was exactly the placeholder becomes `""`, not dropped. Any other `{…}` token, a non-empty first-element rule, or a control character (< 0x20, `0x7f`) in any element is refused (exit 2) before anything is read or written — control characters break the TOML basic string and the JS literal.
+In `gig hooks install` (`ValidateArgv`), the argv placeholders `{cli}`, `{moment}`, `{chat_field}`, `{mid_turn_sources}` (comma-joined) and `{idle_field}` SHALL be substituted textually inside each argv element, per CLI and moment, at install time. A placeholder with no value becomes the empty string; an element that was exactly the placeholder becomes `""`, not dropped. Any other `{…}` token, a non-empty first-element rule, or a control character (< 0x20, `0x7f`) in any element is refused (exit 2) before anything is read or written — control characters break the TOML basic string and the JS literal. `gig hooks subscribe` (`ValidateSubscriberArgv`) requires a non-empty argv with non-empty `argv[0]` and no control characters, and stores `{…}` tokens verbatim without placeholder substitution because subscribers receive normalized JSON on stdin.
 
 ### Requirement: The `events.d` record
-`gig hooks install` SHALL record the caller's registration in `~/.config/gig/events.d/<tool>.yaml` via `WriteFullRecord` (`{argv: [...], codex_config_enabled?, codex_config_prev?}`, atomic write), so `status` can tell current from stale and `rm` tracks `config_flag` ownership. The record is written only when at least one target ended `written` or `unchanged`; refusals and skips never count. `gig hooks rm` without `--cli` deletes it; with `--cli` it stays (clearing `codex_config_enabled`/`codex_config_prev` if reverted or handed off). Reading (`ReadFullRecords` / `ReadRecords`) is fail-open: a missing directory is empty, and an unreadable or malformed record is skipped with a warning.
+`gig hooks install` SHALL record the registration in `~/.config/gig/events.d/<tool>.yaml` (`events.d/gig.yaml` for the default relay install) via `WriteFullRecord` (`{argv: [...], codex_config_enabled?, codex_config_prev?}`, atomic write), so `status` can tell current from stale and `rm` tracks `config_flag` ownership. The record is written only when at least one target ended `written` or `unchanged`; refusals and skips never count. `gig hooks rm` without `--cli` deletes it; with `--cli` it stays (clearing `codex_config_enabled`/`codex_config_prev` if reverted or handed off). Reading (`ReadFullRecords` / `ReadRecords`) is fail-open: a missing directory is empty, and an unreadable or malformed record is skipped with a warning.
+
+### Requirement: `gig`-owned relay install and `--adopt`
+Bare `gig hooks install [--cli C]… [--adopt <tool>]… [--dry-run] [--json]` (with neither `--by` nor `-- <argv…>`) SHALL install under `RelayTool` (`"gig"`, mark `gig-events:gig`), recorded in `~/.config/gig/events.d/gig.yaml`. `ResolveGigBinary()` resolves `gig`'s executable path once at install time by calling `exec.LookPath(os.Args[0])` converted via `filepath.Abs` without `filepath.EvalSymlinks` (preserving `shll`/Homebrew symlinks across in-place upgrades) and falling back to `os.Executable()`; `RelayArgv(gigBin)` builds `[gigBin, "hooks", "emit", "--cli", "{cli}", "--moment", "{moment}"]`.
+
+`--adopt <tool>` (repeatable, rejecting `"gig"` and invalid tool names with exit 2, and forbidden with legacy `--by <tool> -- <argv…>`) SHALL atomically migrate gig-owned legacy marks:
+- Before installing `gig-events:gig` on each targeted CLI, `Install` removes any `gig-events:<tool>` entries (`inst.Remove`); if adopted entries were removed and `inst.Install` would otherwise report `unchanged`, the action promotes to `written` (or `would-write` under `--dry-run`).
+- When a targeted CLI declares `events.config_flag` and an adopted tool's `events.d/<tool>.yaml` holds `codex_config_enabled: true`, ownership (`codex_config_enabled` and `codex_config_prev`) transfers to `events.d/gig.yaml` without calling `revertConfigFlag`, so `codex/config.toml` keeps `codex_hooks = true` continuously.
+- When no `--cli` filter is passed (`Explicit == false`), `Install` also removes stray `gig-events:<tool>` entries from non-targeted CLIs with `events` (reverting `config_flag` if no marked tools remain on an untargeted `config_flag` CLI) and deletes `events.d/<tool>.yaml` when not `--dry-run` and no removal failure occurred for `<tool>`. When `--cli` is passed, `events.d/<tool>.yaml` stays (clearing `codex_config_enabled`/`codex_config_prev` if ownership transferred).
+
+### Requirement: Subscriber store (`subscribers.d/`)
+Subscribers SHALL be stored strictly under `~/.config/gig/subscribers.d/<tool>.yaml` (`SubscriberPath`) via `config.AtomicWrite` with schema `{argv: [...], moments: [...], clis: [...]}` (`src/internal/events/subscribers.go`). Managing subscribers MUST NEVER create or modify any agent CLI configuration.
+
+- `ValidateMoments` splits comma-separated items, validates every moment against `clis.Moments`, deduplicates, and returns them in canonical `clis.Moments` order (empty/unknown returns an exit-2 usage error).
+- `ReadSubscribers(root)` reads `subscribers.d/*.yaml` fail-open sorted by `Tool`: missing directories return empty with no warnings; directories, dotfiles, non-`.yaml` files are ignored; invalid tool names (including `"gig"`), malformed YAML, invalid `argv`/`moments`/`clis`, and non-regular/FIFO/oversized files (`readConfig`) are skipped with a warning without blocking.
+- `WriteSubscriber` atomically replaces `<tool>.yaml` (idempotent); `RemoveSubscriber` deletes it and reports whether a file existed.
+- `SubscribersStatus` reports `{tool, argv, moments, clis, runnable, detail}` (non-null `moments` and `clis` slices) using `isRunnable(argv)`. `RelayInstalled(root)` reports whether `events.d/gig.yaml` exists and is readable.
+
+### Requirement: Stateless normalized `gig hooks emit` and ancestor PID walk
+`gig hooks emit --cli <cli> --moment <moment>` (`src/internal/events/emit.go`) SHALL be stateless and strictly never-failing (always exits `0`, ignores unknown flags and flag-parse errors, prints nothing to stdout or stderr, and records no usage telemetry):
+
+1. **Guards & fast path**: returns immediately when `GIG_HOOKS_DISABLED` (`HookDisabledEnv`) is non-empty, when `subscribers.d/` has zero subscribers matching `(cli, moment)` (`len(sub.CLIs) == 0 || slices.Contains(sub.CLIs, cli)` and `len(sub.Moments) == 0 || slices.Contains(sub.Moments, moment)`), or when the CLI definition's `events.disable_env` is non-empty. When no subscriber matches, stdin is not read and processes are not walked.
+2. **Bounded stdin & zero-leak**: reads stdin up to `MaxEmitStdin` (1 MiB, `io.LimitReader`) and never prints, logs, or echoes raw stdin bytes (Constitution VII & X).
+3. **Schema-1 normalization (`NormalizedEvent`)**: `{schema: 1, cli, moment, session_id, chat, source, mid_turn, idle, cancelled, pid, observed_at, raw?}`:
+   - `session_id`: string `raw[events.payload.chat_field]` (else `""`).
+   - `chat`: `"<cli>:<session_id>"` when `session_id != ""` and `def.ChatIDMatches(session_id)`, else `""`.
+   - `source`: string `raw["source"]` (else `""`).
+   - `mid_turn`: `true` when `moment == "session_start"` and `source` is in `events.payload.mid_turn_sources`.
+   - `idle`: `false` for non-`idle` moments; for `moment == "idle"`, boolean `raw[events.payload.idle_field]` (default `false`) when `idle_field != ""`, else `true`.
+   - `cancelled`: `true` when `raw["terminationReason"] == "USER_CANCELED"`.
+   - `observed_at`: UTC timestamp formatted `2006-01-02T15:04:05.000Z`.
+   - `raw`: parsed JSON object when stdin was a valid JSON object, omitted otherwise.
+4. **Ancestor PID walk (`pid_linux.go`, `pid_other.go`)**: walks from `os.Getppid()` up to `maxAncestorDepth` (6) ancestors (stopping at `pid <= 1` or cycles), reading `/proc/<pid>/stat` (handling spaces/parens in `comm` via `LastIndexByte(')')`) + `/proc/<pid>/cmdline` on Linux or `ps -o ppid=,comm=,args=` on non-Linux, and returning the first PID matching `def.Process` (`comm` list / `binary` on `comm` or `cmdline[0]` basename / `host` interpreter when `comm == host` and `filepath.Base(cmdline[1]) == binary`), or `null` when undetermined.
+5. **Concurrent bounded fan-out**: marshals `NormalizedEvent` + `"\n"` once and invokes each matching subscriber concurrently under a `sync.WaitGroup` with `5 * time.Second` (`emitTimeout`) `exec.CommandContext`, `WaitDelay = 100ms`, `proc.Isolate(cmd)`, inherited caller environment (`$TMUX`, `$TMUX_PANE`, etc.), and discarded stdout/stderr (`io.Discard`). One missing, failing, or hanging subscriber never affects siblings.
 
 ### Requirement: Declarative TOML `config_flag` auto-enable and revert
 When a CLI declares `events.config_flag: {path, section, key}` (such as Codex's `${CODEX_HOME:-~/.codex}/config.toml`, `features`, `codex_hooks`), `gig hooks install` and `gig hooks rm` manage that boolean flag atomically via `src/internal/events/config_flag.go` using `withConfig`, `tomlContexts`, `parseTOMLTableHeaderParts`, and `parseTOMLKeyParts`:
@@ -114,14 +147,17 @@ A path whose expanded form — after `~` and `${NAME:-default}` expansion, so an
 When two definitions with `events` resolve to the same config file — by filesystem identity, so a real and a symlinked route are the same — the path is **conflicted** on every surface: `gig hooks install` and `gig hooks rm` refuse each side (exit 1, naming the other CLI and telling the person to give the user definition a distinct `events.path`), and `ls` and `status` report a conflict detail row counted as stale on an installed CLI. The conflict is computed over ALL definitions, so it does not depend on which targets a run selected.
 
 ### Requirement: Commands
-`gig hooks` (with hidden Cobra alias `events`) SHALL be a group with four subcommands, each taking `--json`; a bare `gig hooks` prints help. Logic lives in `src/internal/events/`; the command layer parses flags only.
+`gig hooks` (with hidden Cobra alias `events`) SHALL be a group with seven subcommands (`ls`, `install`, `rm`, `status`, `subscribe`, `unsubscribe`, and hidden `emit`); bare `gig hooks` prints help. Logic lives in `src/internal/events/`; the command layer parses flags only.
 
 | Command | Does | Exit codes |
 |---|---|---|
 | `gig hooks ls [cli]` | Without a name: installed CLIs with `events`, in `gig clis` order. With a name: that CLI whether installed or not (a CLI without `events` is a row with `installer: null`; an unknown name is exit 1 with a near-miss suggestion). Each row carries `cli`, `installed`, `installer`, `path`, `found`, `moments` (vocabulary order), `tools` (sorted) and `note`, plus `detail` for a conflict or read problem. Read-only. | 0; 1 unknown CLI or no `$HOME`; 2 |
-| `gig hooks install --by <tool> [--cli C]… [--dry-run] [--json] -- <argv…>` | Validate `--by`, argv and placeholders before reading any file (exit 2). Install into every installed CLI with `events`, or the named CLIs (installed or not; an unknown name or one without `events` is exit 1 naming it). Remove that tool's entries, add the desired ones, record `events.d/<tool>.yaml`. `--dry-run` writes neither configs nor the record. Each CLI is independent; exit 1 when any target was refused. | 0; 1; 2 |
-| `gig hooks rm --by <tool> [--cli C]… [--dry-run] [--json]` | Remove only that tool's entries, not gated on `PATH`. Without `--cli` visits every CLI with `events` and deletes the record; with `--cli` the record stays. A whole owned file is deleted and pruned; a file at gig's name that is not owned is left untouched. | 0; 1; 2 |
-| `gig hooks status [--json]` | Rows per `(cli, tool)` for every CLI with `events` whose config holds marked entries, plus every recorded tool × installed CLI with `events`. Read-only. | 0 all current; 1 a stale or dangling row on an installed CLI; 2 |
+| `gig hooks install [--cli C]… [--adopt <tool>]… [--dry-run] [--json]` | Bare form installs `gig-events:gig` relay entries (`[ResolveGigBinary(), "hooks", "emit", "--cli", "{cli}", "--moment", "{moment}"]`) and records `events.d/gig.yaml`, optionally migrating `--adopt <tool>` marks. Legacy form (`--by <tool> -- <argv…>`) validates `--by` (rejecting `"gig"` and `--adopt`), argv and placeholders before reading any file (exit 2). Targets are installed CLIs with `events`, or named CLIs (`--cli`). `--dry-run` writes/deletes no configs or records. | 0; 1; 2 |
+| `gig hooks subscribe --by <tool> [--moments m1,m2] [--cli C]… [--json] -- <argv…>` | Validate `--by` (rejecting `"gig"`), moments against `clis.Moments`, `--cli` against definitions, and argv (no control chars), then write `subscribers.d/<tool>.yaml` without touching any agent CLI config. Reports `hooks_installed: false` (and a stderr note in text mode) when `events.d/gig.yaml` is absent. | 0; 1; 2 |
+| `gig hooks unsubscribe --by <tool> [--json]` | Validate `--by` (rejecting `"gig"`) and delete `subscribers.d/<tool>.yaml` without touching agent CLI configs. Exit 1 if not subscribed. | 0; 1; 2 |
+| `gig hooks rm [--by <tool>] [--cli C]… [--dry-run] [--json]` | Remove only `--by`'s entries (defaulting to `"gig"` when `--by` is omitted), not gated on `PATH`. Without `--cli` visits every CLI with `events` and deletes the record; with `--cli` the record stays. A whole owned file is deleted and pruned; a file at gig's name that is not owned is left untouched. | 0; 1; 2 |
+| `gig hooks status [--json]` | CLI hook rows (`clis`) per `(cli, tool)` for every CLI with `events` holding marked entries plus every recorded tool × installed CLI with `events`, AND subscriber status rows (`subscribers`) from `subscribers.d/`. Read-only. | 0 all current & runnable; 1 stale/dangling CLI row on installed CLI or non-runnable subscriber; 2 |
+| `gig hooks emit --cli <cli> --moment <moment>` | Hidden internal relay entrypoint: normalizes stdin and ancestor PID into schema-1 JSON and fans out concurrently to matching subscribers. | 0 always |
 
 `install` and `rm` report one action per visited CLI: `written`, `unchanged`, `would-write`, `skipped` or `failed` for install; `removed`, `absent`, `would-remove` or `failed` for rm. Text output names only gig's own entries and the path, with notes on stderr. The record is written only when at least one target ended `written` or `unchanged`.
 
@@ -138,13 +174,21 @@ Reading is fail-open: every unreadable or malformed config yields an error row c
 ### Requirement: Doctor rows
 `gig doctor` SHALL add one `hooks:<cli>` row (constant `CheckHooksPrefix`) per installed CLI that holds marked entries, computed from the same code as `gig hooks status` (file reads only, no exec). It is `OK` when all of that CLI's entries are current (detail lists `<tool> current`) and `Warn` when stale or dangling (detail names the tool and appends `; run gig hooks status`), and it never `Fail`s: the entries belong to another tool, and `gig hooks status` is the command that exits 1. An installed CLI with no entries produces no row, and doctor still exits 0 on stale entries.
 
+Immediately after `hooks:<cli>` rows, `gig doctor` SHALL emit one `hook-sub:<tool>` row (constant `CheckHookSubPrefix`) per subscriber in `subscribers.d/` (sorted by tool name): `OK` (`runnable (<argv[0]>)`) when `sub.Runnable` is true and `events.d/gig.yaml` is installed (`RelayInstalled`), or non-fatal `Warn` (never `Fail`) when `argv[0]` is not runnable (`; run gig hooks status`) and/or when `gig` relay hooks are not installed (`gig relay hooks not installed; run gig hooks install`), joining both diagnostics with `; ` when both apply.
+
 ## Design Decisions
 
-### No `--adopt` flag; hexokit removes its own old entries
-**Decision**: `gig events install` recognizes only its own marks. It has no flag to adopt entries another scheme wrote; a tool that wants gig's entries simply calls `gig events install --by <tool> -- …`.
-**Why**: Recognizing run-kit-specific marks would put one caller's patterns into gig, which Constitution IV forbids — gig must stay neutral about its callers. The companion tool removes its old entries with its own code, then installs.
-**Rejected**: An `--adopt run-kit` flag that teaches gig another tool's private mark format; that is a per-caller code path in a tool that exists to be caller-neutral.
-*Introduced by*: 261206-t8nb-agent-cli-lifecycle-events
+### Single gig-owned relay mark (`gig-events:gig`) with `subscribers.d/` fan-out
+**Decision**: Bare `gig hooks install` writes one `gig-events:gig` relay entry per moment invoking `<gig-bin> hooks emit --cli {cli} --moment {moment}`, while consumers register solely in `~/.config/gig/subscribers.d/<tool>.yaml` via `gig hooks subscribe` / `unsubscribe`.
+**Why**: Eliminates N×7 agent config writes, avoids stale-entry churn across all 7 CLIs when gig updates moments or wrappers, avoids restarting running agent sessions on consumer changes, and centralizes per-CLI payload normalization and PID lookup inside gig (Constitution V) without introducing a daemon (Constitution I).
+**Rejected**: Keeping per-consumer direct agent config installs (causes config bloat, churn, and duplicated payload parsing across every consumer) or adding a background socket daemon (violates Constitution I).
+*Introduced by*: 261221-2leb-gig-owned-hook-relay
+
+### `--adopt <tool>` adopts gig's own `gig-events:<tool>` marks only
+**Decision**: `gig hooks install --adopt <tool>` removes legacy `gig-events:<tool>` entries installed by gig itself, transfers `codex_config_enabled` ownership to `events.d/gig.yaml` without toggling `config.toml`, and deletes `events.d/<tool>.yaml` when no `--cli` filter is set.
+**Why**: Gives existing gig-managed tools an atomic, zero-flicker migration path onto gig's relay without teaching gig any caller-private mark format (preserving Constitution IV).
+**Rejected**: Teaching gig to recognize foreign non-gig hook formats (violates Constitution IV) or forcing two-step `rm` + `install` (which toggles Codex `config.toml` off and back on and leaves a window with no hooks).
+*Introduced by*: 261221-2leb-gig-owned-hook-relay
 
 ### `tool_end` is part of the vocabulary
 **Decision**: The moment list includes `tool_end`, and a definition maps it wherever its CLI reports a post-tool event (Claude/Codex/Gemini `PostToolUse`/`AfterTool`, Copilot `postToolUse`, Kimi `PostToolUse`).

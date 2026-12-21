@@ -22,10 +22,10 @@ import (
 const RelayTool = "gig"
 
 const (
-	subscriberDirName     = "subscribers.d"
-	subscriberKeyArgv     = "argv"
-	subscriberKeyMoments  = "moments"
-	subscriberKeyCLIs     = "clis"
+	subscriberDirName    = "subscribers.d"
+	subscriberKeyArgv    = "argv"
+	subscriberKeyMoments = "moments"
+	subscriberKeyCLIs    = "clis"
 )
 
 // Subscriber is one tool's normalized event subscription stored in
