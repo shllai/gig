@@ -135,9 +135,9 @@ func TestEvents_StatusAndDoctorReportDotDotPath(t *testing.T) {
 	if d.exit != 0 {
 		t.Fatalf("doctor exit = %d, want 0: %s%s", d.exit, d.stdout, d.stderr)
 	}
-	status, detail, ok := eventsDoctorCheck(t, d, "events:myclaude")
+	status, detail, ok := eventsDoctorCheck(t, d, "hooks:myclaude")
 	if !ok || status != "warn" || !strings.Contains(detail, "not allowed in an events path") {
-		t.Errorf("events:myclaude = %q %q (present %v), want warn naming the `..` path", status, detail, ok)
+		t.Errorf("hooks:myclaude = %q %q (present %v), want warn naming the `..` path", status, detail, ok)
 	}
 }
 

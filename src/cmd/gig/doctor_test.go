@@ -166,7 +166,7 @@ func TestDoctor_AllOK(t *testing.T) {
 	want := []string{"config-root", "cli:agy", "cli:claude", "cli:codex", "cli:copilot", "cli:kimi", "cli:opencode", "cli:pi",
 		"version:agy", "version:claude", "version:codex", "version:copilot", "version:kimi", "version:opencode", "version:pi",
 		"auth:claude",
-		"files:clis", "files:presets", "files:roles.d", "files:hooks.d", "config.yaml", "gig.yaml", "model-cache"}
+		"files:clis", "files:presets", "files:roles.d", "files:context.d", "config.yaml", "gig.yaml", "model-cache"}
 	if !slices.Equal(names, want) {
 		t.Errorf("checks = %v, want %v", names, want)
 	}
@@ -270,7 +270,7 @@ func TestDoctor_ReportsLoaderAndConfigurationWarnings(t *testing.T) {
 	requireDoctorCheck(t, report, "files:presets", "warn", "skipping "+broken)
 	requireDoctorCheck(t, report, "files:clis", "warn", "skipping "+badCLI)
 	requireDoctorCheck(t, report, "files:roles.d", "warn", "skipping "+badRoles)
-	requireDoctorCheck(t, report, "files:hooks.d", "warn", "skipping "+badHook)
+	requireDoctorCheck(t, report, "files:context.d", "warn", "skipping "+badHook)
 	requireDoctorCheck(t, report, "config.yaml", "warn", "skipping "+machine)
 	requireDoctorCheck(t, report, "gig.yaml", "warn", "also-gone")
 	if report.Here == nil || len(report.Here.Sources) != 4 || report.Here.Sources[2].Outcome != `named "also-gone" (not defined)` {
@@ -391,7 +391,7 @@ func TestDoctor_WarnsOnUnreadableUserDirectories(t *testing.T) {
 	f := doctorAgents(t)
 	o := f.opts("PATH=" + f.bin)
 	root := filepath.Join(o.home, ".config", "gig")
-	dirs := []string{"clis", "presets", "roles.d", "hooks.d"}
+	dirs := []string{"clis", "presets", "roles.d", "context.d"}
 	absent := doctorJSON(t, o, 0)
 	for _, name := range dirs {
 		requireDoctorCheck(t, absent, "files:"+name, "ok", "all read")
@@ -438,7 +438,7 @@ func TestDoctor_ReportsDanglingUserDirectories(t *testing.T) {
 	o := f.opts("PATH=" + f.bin)
 	root := filepath.Join(o.home, ".config", "gig")
 	mkdir(t, root)
-	dirs := []string{"clis", "presets", "roles.d", "hooks.d"}
+	dirs := []string{"clis", "presets", "roles.d", "context.d"}
 	for _, name := range dirs {
 		if err := os.Symlink("missing", filepath.Join(root, name)); err != nil {
 			t.Fatal(err)
@@ -762,7 +762,7 @@ func TestDoctor_FromRemovedWorkingDirectory(t *testing.T) {
 		}
 		requireDoctorCheck(t, report, "cli:drops-dir", "ok", filepath.Join(f.bin, "actual"))
 		requireDoctorCheck(t, report, "cli:needs-dir", "warn", "getwd")
-		for _, dir := range []string{"clis", "presets", "roles.d", "hooks.d"} {
+		for _, dir := range []string{"clis", "presets", "roles.d", "context.d"} {
 			requireDoctorCheck(t, report, "files:"+dir, "ok", "all read")
 		}
 		requireDoctorCheck(t, report, "config.yaml", "ok", `names preset "codex"`)
@@ -1170,4 +1170,50 @@ func TestDoctor_InstallAndUpgradeHints(t *testing.T) {
 	if !strings.Contains(help, "gig clis install") || !strings.Contains(help, "gig clis upgrade") {
 		t.Errorf("doctor --help lacks install/upgrade hints:\n%s", help)
 	}
+}
+
+func TestDoctor_LegacyHooksDirNote(t *testing.T) {
+	t.Run("absent hooks.d omitted", func(t *testing.T) {
+		f := doctorAgents(t)
+		o := f.opts("PATH=" + f.bin)
+		report := doctorJSON(t, o, 0)
+		requireDoctorCheck(t, report, "files:context.d", "ok", "all read")
+		for _, c := range report.Checks {
+			if c.Name == "files:hooks.d" {
+				t.Errorf("unexpected files:hooks.d row when hooks.d is absent: %+v", c)
+			}
+		}
+	})
+
+	t.Run("legacy entry warns non-fatally", func(t *testing.T) {
+		f := doctorAgents(t)
+		o := f.opts("PATH=" + f.bin)
+		writeFile(t, legacyHookFilePath(o.home, "hexokit"), "argv: [claude]\n")
+		report := doctorJSON(t, o, 0)
+		requireDoctorCheck(t, report, "files:context.d", "ok", "all read")
+		requireDoctorCheck(t, report, "files:hooks.d", "warn", "hexokit")
+		requireDoctorCheck(t, report, "files:hooks.d", "warn", "gig context add")
+	})
+
+	t.Run("malformed legacy file warns under files:hooks.d only", func(t *testing.T) {
+		f := doctorAgents(t)
+		o := f.opts("PATH=" + f.bin)
+		bad := writeFile(t, legacyHookFilePath(o.home, "broken"), "argv: []\n")
+		report := doctorJSON(t, o, 0)
+		requireDoctorCheck(t, report, "files:context.d", "ok", "all read")
+		requireDoctorCheck(t, report, "files:hooks.d", "warn", "skipping "+bad)
+	})
+
+	t.Run("dangling legacy hooks.d symlink warns non-fatally", func(t *testing.T) {
+		f := doctorAgents(t)
+		o := f.opts("PATH=" + f.bin)
+		root := filepath.Join(o.home, ".config", "gig")
+		mkdir(t, root)
+		if err := os.Symlink("missing", filepath.Join(root, "hooks.d")); err != nil {
+			t.Fatal(err)
+		}
+		report := doctorJSON(t, o, 0)
+		requireDoctorCheck(t, report, "files:context.d", "ok", "all read")
+		requireDoctorCheck(t, report, "files:hooks.d", "warn", filepath.Join(root, "hooks.d"))
+	})
 }

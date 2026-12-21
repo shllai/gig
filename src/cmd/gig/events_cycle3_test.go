@@ -227,8 +227,8 @@ func TestEventsAgy_FieldPresenceIsCompared(t *testing.T) {
 	}
 	// Doctor warns about it (never fails the events check itself).
 	d := runEnv(t, o, "doctor", "--json")
-	if status, _, ok := eventsDoctorCheck(t, d, "events:agy"); !ok || status != "warn" {
-		t.Errorf("events:agy = %q (present %v), want warn", status, ok)
+	if status, _, ok := eventsDoctorCheck(t, d, "hooks:agy"); !ok || status != "warn" {
+		t.Errorf("hooks:agy = %q (present %v), want warn", status, ok)
 	}
 
 	// A matcher of another JSON type differs from no matcher.

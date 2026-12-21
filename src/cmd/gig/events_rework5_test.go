@@ -169,8 +169,8 @@ func TestEventsAgy_GroupLevelFieldIsCompared(t *testing.T) {
 		t.Errorf("a group-level field install does not write must be stale, exit = %d", r.exit)
 	}
 	if d := runEnv(t, o, "doctor", "--json"); true {
-		if status, _, ok := eventsDoctorCheck(t, d, "events:agy"); !ok || status != "warn" {
-			t.Errorf("events:agy = %q (present %v), want warn", status, ok)
+		if status, _, ok := eventsDoctorCheck(t, d, "hooks:agy"); !ok || status != "warn" {
+			t.Errorf("hooks:agy = %q (present %v), want warn", status, ok)
 		}
 	}
 	r := runEnv(t, o, installArgs("--cli", "agy", "--json")...)
@@ -235,8 +235,8 @@ func TestEventsClaude_ValueEquivalentEscapeIsCurrent(t *testing.T) {
 		t.Errorf("a value-equivalent escape must be current, exit = %d: %s", r.exit, r.stdout)
 	}
 	if d := runEnv(t, o, "doctor", "--json"); true {
-		if status, _, ok := eventsDoctorCheck(t, d, "events:claude"); !ok || status != "ok" {
-			t.Errorf("events:claude = %q (present %v), want ok", status, ok)
+		if status, _, ok := eventsDoctorCheck(t, d, "hooks:claude"); !ok || status != "ok" {
+			t.Errorf("hooks:claude = %q (present %v), want ok", status, ok)
 		}
 	}
 	if r := runEnv(t, o, installArgs("--cli", "claude", "--json")...); r.exit != 0 {
