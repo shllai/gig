@@ -133,48 +133,58 @@ When at least one subscriber matches, `gig hooks emit` SHALL read stdin bounded 
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `subscribers.d/<tool>.yaml` read/write/remove is atomic, sorted, fail-open (skipping malformed/non-regular files with warnings without blocking), and never touches any agent CLI config
-- [ ] A-002 R2: `gig hooks subscribe` and `gig hooks unsubscribe` validate `--by` (rejecting `"gig"`), `--moments` (against `clis.Moments`), `--cli`, and argv (no control chars), report `hooks_installed` when `events.d/gig.yaml` is absent, and return the documented schema-1 JSON envelopes and exit codes
-- [ ] A-003 R3: `gig hooks status [--json]` reports both `clis` and `subscribers` (with `runnable` check) and exits 1 on stale/dangling CLI rows or non-runnable subscribers; `gig doctor` emits non-fatal `hook-sub:<tool>` rows warning on non-runnable `argv[0]` and/or missing gig relay hooks
-- [ ] A-004 R4: Bare `gig hooks install` writes `gig-events:gig` invoking `[<resolved-gig-bin>, "hooks", "emit", "--cli", "{cli}", "--moment", "{moment}"]` across all 6 installers and records `events.d/gig.yaml`; bare `gig hooks rm` defaults to `--by gig`; legacy `install --by <tool> -- <argv...>` keeps working
-- [ ] A-005 R5: `gig hooks install --adopt <tool>` removes legacy `gig-events:<tool>` entries alongside writing `gig-events:gig`, transfers `codex_config_enabled`/`codex_config_prev` ownership to `events.d/gig.yaml` without toggling Codex `config.toml`, and deletes `events.d/<tool>.yaml` when no `--cli` filter is given
-- [ ] A-006 R6: `gig hooks emit --cli <cli> --moment <moment>` always exits 0 with silent stdout/stderr across all error conditions (including unknown flags, missing `$HOME`, corrupt files), honors `GIG_HOOKS_DISABLED` and CLI `disable_env`, and short-circuits with zero stdin/proc work when no subscriber matches
-- [ ] A-007 R7: `gig hooks emit` reads at most 1 MiB of stdin and normalizes payloads into schema-1 JSON (`schema`, `cli`, `moment`, `session_id`, `chat` validated via `ChatIDMatches`, `source`, `mid_turn`, `idle`, `cancelled`, `pid` via 6-ancestor `def.Process` walk, `observed_at`, optional `raw`)
-- [ ] A-008 R8: `gig hooks emit` fans out concurrently to matching subscribers with a 5 s timeout, `proc.Isolate` process-group isolation, inherited caller env (`$TMUX_PANE`), discarded stdout/stderr, and binary links neither `net/http` nor `crypto/tls`
-- [ ] A-009 R9: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md` + `src/cmd/gig/skill.md`, `README.md`, and `docs/demos/hooks-relay.demo` are updated, `gig hooks install --dry-run` is verified against all 7 installed CLIs, and full `just test` passes
+- [x] A-001 R1: `subscribers.d/<tool>.yaml` read/write/remove is atomic, sorted, fail-open (skipping malformed/non-regular files with warnings without blocking), and never touches any agent CLI config
+- [x] A-002 R2: `gig hooks subscribe` and `gig hooks unsubscribe` validate `--by` (rejecting `"gig"`), `--moments` (against `clis.Moments`), `--cli`, and argv (no control chars), report `hooks_installed` when `events.d/gig.yaml` is absent, and return the documented schema-1 JSON envelopes and exit codes
+- [x] A-003 R3: `gig hooks status [--json]` reports both `clis` and `subscribers` (with `runnable` check) and exits 1 on stale/dangling CLI rows or non-runnable subscribers; `gig doctor` emits non-fatal `hook-sub:<tool>` rows warning on non-runnable `argv[0]` and/or missing gig relay hooks
+- [x] A-004 R4: Bare `gig hooks install` writes `gig-events:gig` invoking `[<resolved-gig-bin>, "hooks", "emit", "--cli", "{cli}", "--moment", "{moment}"]` across all 6 installers and records `events.d/gig.yaml`; bare `gig hooks rm` defaults to `--by gig`; legacy `install --by <tool> -- <argv...>` keeps working
+- [x] A-005 R5: `gig hooks install --adopt <tool>` removes legacy `gig-events:<tool>` entries alongside writing `gig-events:gig`, transfers `codex_config_enabled`/`codex_config_prev` ownership to `events.d/gig.yaml` without toggling Codex `config.toml`, and deletes `events.d/<tool>.yaml` when no `--cli` filter is given
+- [x] A-006 R6: `gig hooks emit --cli <cli> --moment <moment>` always exits 0 with silent stdout/stderr across all error conditions (including unknown flags, missing `$HOME`, corrupt files), honors `GIG_HOOKS_DISABLED` and CLI `disable_env`, and short-circuits with zero stdin/proc work when no subscriber matches
+- [x] A-007 R7: `gig hooks emit` reads at most 1 MiB of stdin and normalizes payloads into schema-1 JSON (`schema`, `cli`, `moment`, `session_id`, `chat` validated via `ChatIDMatches`, `source`, `mid_turn`, `idle`, `cancelled`, `pid` via 6-ancestor `def.Process` walk, `observed_at`, optional `raw`)
+- [x] A-008 R8: `gig hooks emit` fans out concurrently to matching subscribers with a 5 s timeout, `proc.Isolate` process-group isolation, inherited caller env (`$TMUX_PANE`), discarded stdout/stderr, and binary links neither `net/http` nor `crypto/tls`
+- [x] A-009 R9: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md` + `src/cmd/gig/skill.md`, `README.md`, and `docs/demos/hooks-relay.demo` are updated, `gig hooks install --dry-run` is verified against all 7 installed CLIs, and full `just test` passes
 
 ### Behavioral Correctness
 
-- [ ] A-010 R3: Existing `gig hooks status` / `gig events status` tests and `TestHooksCommand_PrimaryAndHiddenEventsAlias` pass with the updated `{"clis": [...], "subscribers": [...]}` result shape
-- [ ] A-011 R4: `ResolveGigBinary()` preserves symlink paths returned by `exec.LookPath(os.Args[0])` (converting relative paths via `filepath.Abs` without `EvalSymlinks`) so in-place Homebrew/`shll` upgrades remain valid
+- [x] A-010 R3: Existing `gig hooks status` / `gig events status` tests and `TestHooksCommand_PrimaryAndHiddenEventsAlias` pass with the updated `{"clis": [...], "subscribers": [...]}` result shape
+- [x] A-011 R4: `ResolveGigBinary()` preserves symlink paths returned by `exec.LookPath(os.Args[0])` (converting relative paths via `filepath.Abs` without `EvalSymlinks`) so in-place Homebrew/`shll` upgrades remain valid
 
 ### Scenario Coverage
 
-- [ ] A-012 R5: Adoption test verifies Codex `config.toml` keeps `codex_hooks = true` untouched while `codex_config_enabled` transfers from `events.d/<tool>.yaml` to `events.d/gig.yaml` and later bare `gig hooks rm` reverts it cleanly
-- [ ] A-013 R7: Normalization tests exercise Claude, Codex (`mid_turn: true` on `compact`), agy (`idle` gated on `fullyIdle`, `cancelled` on `USER_CANCELED`), pi, invalid `chat` id rejection, and ancestor PID resolution (`comm`, `binary`, `host`, depth > 6 → `null`)
-- [ ] A-014 R8: Fan-out test exercises concurrent delivery across multiple subscribers where one is missing and one hangs past timeout, confirming healthy subscribers still receive normalized JSON + `$TMUX_PANE` and `emit` exits 0
+- [x] A-012 R5: Adoption test verifies Codex `config.toml` keeps `codex_hooks = true` untouched while `codex_config_enabled` transfers from `events.d/<tool>.yaml` to `events.d/gig.yaml` and later bare `gig hooks rm` reverts it cleanly
+- [x] A-013 R7: Normalization tests exercise Claude, Codex (`mid_turn: true` on `compact`), agy (`idle` gated on `fullyIdle`, `cancelled` on `USER_CANCELED`), pi, invalid `chat` id rejection, and ancestor PID resolution (`comm`, `binary`, `host`, depth > 6 → `null`)
+- [x] A-014 R8: Fan-out test exercises concurrent delivery across multiple subscribers where one is missing and one hangs past timeout, confirming healthy subscribers still receive normalized JSON + `$TMUX_PANE` and `emit` exits 0
 
 ### Edge Cases & Error Handling
 
-- [ ] A-015 R2: `gig hooks subscribe` rejects `--by gig`, invalid tool names, unknown moments, control characters in argv, and missing `-- <argv...>` with exit 2; `gig hooks install` rejects `--adopt gig`, `--by gig` in legacy mode, `--adopt` in legacy mode, and mixed `--by`/`--` with exit 2
-- [ ] A-016 R6: `gig hooks emit` handles empty stdin, non-JSON stdin (omitting `raw`), >1 MiB stdin (truncated safely), unknown CLI names, and unreadable `subscribers.d/` entries while exiting 0 with empty stdout/stderr
+- [x] A-015 R2: `gig hooks subscribe` rejects `--by gig`, invalid tool names, unknown moments, control characters in argv, and missing `-- <argv...>` with exit 2; `gig hooks install` rejects `--adopt gig`, `--by gig` in legacy mode, `--adopt` in legacy mode, and mixed `--by`/`--` with exit 2
+- [x] A-016 R6: `gig hooks emit` handles empty stdin, non-JSON stdin (omitting `raw`), >1 MiB stdin (truncated safely), unknown CLI names, and unreadable `subscribers.d/` entries while exiting 0 with empty stdout/stderr
 
 ### Code Quality
 
-- [ ] A-017 Pattern consistency: New code follows existing `src/internal/events/` and `src/cmd/gig/` naming, error handling (`envelope.Usage`), and thin-command patterns (Constitution VIII)
-- [ ] A-018 No unnecessary duplication: Reuses existing `readConfig`, `config.AtomicWrite`, `hooks.ArgvList`, `isRunnable`, `proc.Isolate`, `events.ValidTool`, and `clis.Moments` instead of duplicating utilities
-- [ ] A-019 Focused functions & named constants: Functions remain focused (no unnecessary god functions >50 lines) and magic strings/numbers (e.g. `RelayTool`, `CheckHookSubPrefix`, `MaxEmitStdin`, `emitTimeout`, `maxAncestorDepth`) use named constants
-- [ ] A-020 TDD order (Constitution IX): Git history shows failing `test:` commits preceding implementation commits for each behavior part
+- [x] A-017 Pattern consistency: New code follows existing `src/internal/events/` and `src/cmd/gig/` naming, error handling (`envelope.Usage`), and thin-command patterns (Constitution VIII)
+- [x] A-018 No unnecessary duplication: Reuses existing `readConfig`, `config.AtomicWrite`, `hooks.ArgvList`, `isRunnable`, `proc.Isolate`, `events.ValidTool`, and `clis.Moments` instead of duplicating utilities
+- [x] A-019 Focused functions & named constants: Functions remain focused (no unnecessary god functions >50 lines) and magic strings/numbers (e.g. `RelayTool`, `CheckHookSubPrefix`, `MaxEmitStdin`, `emitTimeout`, `maxAncestorDepth`) use named constants
+- [x] A-020 TDD order (Constitution IX): Git history shows failing `test:` commits preceding implementation commits for each behavior part
 
 ### Security
 
-- [ ] A-021 R6: `gig hooks emit` never prints, logs, or leaks raw hook stdin bytes to stdout, stderr, or error diagnostics (Constitution VII & X), and bounds stdin reads to 1 MiB
+- [x] A-021 R6: `gig hooks emit` never prints, logs, or leaks raw hook stdin bytes to stdout, stderr, or error diagnostics (Constitution VII & X), and bounds stdin reads to 1 MiB
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+None — this change adds new functionality without making existing code redundant
+
+## Deferred Findings
+
+- should-fix — `src/internal/events/events.go:426-478` — In `Install` with `--adopt`, an early error in `removeAdoptedOnCLI`, a `cfErr` from `ensureConfigFlag`, or a `WriteFullRecord` failure (`out.RecordErr != ""`) can leave remaining adopted tools unmarked in `adoptFailed`, causing `finalizeAdoptedRecords` to delete or clear `events.d/<tool>.yaml` on partial failure; mark all adopt tools failed on those error paths and guard `finalizeAdoptedRecords` on `out.RecordErr == ""`.
+- should-fix — `src/cmd/gig/events.go:43-47,308` — `eventsRmCmd` still describes `--by` as `"the installing tool's name (required)"` even though `--by` now defaults to `"gig"`, and `hooksCmd` `Example` still shows only legacy `--by hexokit` invocations instead of bare relay `install`/`subscribe`/`rm`.
+- should-fix — `src/cmd/gig/events.go:441-455` — `eventsEmitCmd` calls `clis.Load(root)` eagerly before `events.Emit(...)`; wrapping it lazily inside `LookupDef` keeps the zero-subscriber and `GIG_HOOKS_DISABLED` fast paths free of CLI definition disk reads.
 
 ## Assumptions
 
