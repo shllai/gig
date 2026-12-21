@@ -55,7 +55,7 @@ func eventsJSON(t *testing.T, r result) map[string]any {
 	return out
 }
 
-// eventsRows decodes a list-result envelope (ls, status).
+// eventsRows decodes a list-result envelope (ls as array, status as {clis}).
 func eventsRows(t *testing.T, r result) []map[string]any {
 	t.Helper()
 	var env eventsEnvelope
@@ -63,10 +63,16 @@ func eventsRows(t *testing.T, r result) []map[string]any {
 		t.Fatalf("not JSON: %v\n%s\nstderr: %s", err, r.stdout, r.stderr)
 	}
 	var rows []map[string]any
-	if err := json.Unmarshal(env.Result, &rows); err != nil {
-		t.Fatalf("result is not a row list: %v\n%s", err, env.Result)
+	if err := json.Unmarshal(env.Result, &rows); err == nil {
+		return rows
 	}
-	return rows
+	var obj struct {
+		CLIs []map[string]any `json:"clis"`
+	}
+	if err := json.Unmarshal(env.Result, &obj); err != nil || obj.CLIs == nil {
+		t.Fatalf("result is neither a row list nor {clis}: %v\n%s", err, env.Result)
+	}
+	return obj.CLIs
 }
 
 func readJSON(t *testing.T, path string) map[string]any {
@@ -297,10 +303,7 @@ func TestEventsClaude_StatusStale(t *testing.T) {
 	if r.exit != 1 {
 		t.Fatalf("stale status exit = %d, want 1", r.exit)
 	}
-	var env eventsEnvelope
-	json.Unmarshal([]byte(r.stdout), &env)
-	var rows []map[string]any
-	json.Unmarshal(env.Result, &rows)
+	rows := eventsRows(t, r)
 	var stale bool
 	for _, row := range rows {
 		if row["current"] == false && row["present"] == true {

@@ -522,13 +522,41 @@ func EventsList(rows []events.ListRow) string {
 	return columns([]string{"CLI", "INSTALLER", "PATH", "MOMENTS", "TOOLS", "DETAIL"}, table)
 }
 
-// EventsStatus renders `gig events status`: one row per (cli, tool).
-func EventsStatus(rows []events.StatusRow) string {
+// EventsStatus renders `gig hooks status`: one row per (cli, tool) and, when
+// subscribers exist, a Subscribers table.
+func EventsStatus(rows []events.StatusRow, subs []events.SubscriberStatus) string {
 	var table [][]string
 	for _, row := range rows {
 		table = append(table, []string{EscapeCell(row.CLI), EscapeCell(row.Tool), row.State(), EscapeCell(row.Path), detailCell(row.Detail)})
 	}
-	return columns([]string{"CLI", "TOOL", "STATE", "PATH", "DETAIL"}, table)
+	out := columns([]string{"CLI", "TOOL", "STATE", "PATH", "DETAIL"}, table)
+	if len(subs) == 0 {
+		return out
+	}
+	subTable := make([][]string, 0, len(subs))
+	for _, s := range subs {
+		state := "runnable"
+		if !s.Runnable {
+			state = "dangling"
+		}
+		moments := "all"
+		if len(s.Moments) > 0 {
+			moments = strings.Join(s.Moments, ",")
+		}
+		clisList := "all"
+		if len(s.CLIs) > 0 {
+			clisList = strings.Join(s.CLIs, ",")
+		}
+		subTable = append(subTable, []string{
+			EscapeCell(s.Tool),
+			state,
+			EscapeCell(moments),
+			EscapeCell(clisList),
+			EscapeCell(QuoteArgv(s.Argv)),
+			detailCell(s.Detail),
+		})
+	}
+	return out + "\nSubscribers\n" + columns([]string{"TOOL", "STATE", "MOMENTS", "CLIS", "ARGV", "DETAIL"}, subTable)
 }
 
 // detailCell renders a row's detail, which may explain a conflict or a read

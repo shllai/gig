@@ -112,13 +112,20 @@ func ValidateArgv(argv []string) error {
 				return usagef("unknown placeholder %s (allowed: {cli}, {moment}, {chat_field}, {mid_turn_sources}, {idle_field})", p)
 			}
 		}
-		for _, r := range a {
-			if r < 0x20 || r == 0x7f {
-				return usagef("the command %q contains a control character, which cannot be embedded in a hook", a)
-			}
+		if hasControlChar(a) {
+			return usagef("the command %q contains a control character, which cannot be embedded in a hook", a)
 		}
 	}
 	return nil
+}
+
+func hasControlChar(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f {
+			return true
+		}
+	}
+	return false
 }
 
 // substitute replaces the placeholders in one moment's argv. A placeholder whose
