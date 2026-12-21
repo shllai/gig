@@ -402,3 +402,116 @@ func TestHooksInstallAndRm_UsageGuards(t *testing.T) {
 		t.Fatalf("legacy install exit = %d: %s", leg.exit, leg.stderr)
 	}
 }
+
+func TestHooksEmit_NormalizationFanOutIsolationAndNeverFail(t *testing.T) {
+	f, o := eventsRig(t, "claude")
+
+	// Emit is hidden from `gig hooks --help`.
+	help := runEnv(t, o, "hooks", "--help")
+	if strings.Contains(help.stdout, "\n  emit ") {
+		t.Errorf("emit must be hidden from `gig hooks --help`:\n%s", help.stdout)
+	}
+
+	// Healthy subscriber captures normalized stdin and $TMUX_PANE.
+	outDir := t.TempDir()
+	healthyOut := filepath.Join(outDir, "healthy.json")
+	healthyEnv := filepath.Join(outDir, "healthy.env")
+	healthyScript := writeFile(t, filepath.Join(f.bin, "sub-healthy"), "#!/bin/sh\ncat > \""+healthyOut+"\"\nprintf '%s' \"$TMUX_PANE\" > \""+healthyEnv+"\"\n")
+	if err := os.Chmod(healthyScript, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := runEnv(t, o, "hooks", "subscribe", "--by", "healthy", "--moments", "tool_start,idle", "--cli", "claude", "--", healthyScript); r.exit != 0 {
+		t.Fatal(r.stderr)
+	}
+
+	// Filtered-out subscriber (only codex) must NOT run on claude events.
+	codexMarker := filepath.Join(outDir, "codex-ran")
+	codexScript := writeFile(t, filepath.Join(f.bin, "sub-codex"), "#!/bin/sh\ntouch \""+codexMarker+"\"\n")
+	if err := os.Chmod(codexScript, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := runEnv(t, o, "hooks", "subscribe", "--by", "codexonly", "--cli", "codex", "--", codexScript); r.exit != 0 {
+		t.Fatal(r.stderr)
+	}
+
+	// Missing subscriber + failing subscriber + hanging subscriber (killed at 5s timeout).
+	if r := runEnv(t, o, "hooks", "subscribe", "--by", "missing", "--", "no-such-binary-xyz"); r.exit != 0 {
+		t.Fatal(r.stderr)
+	}
+	failingScript := writeFile(t, filepath.Join(f.bin, "sub-fail"), "#!/bin/sh\necho 'SUBSCRIBER_NOISE' >&2\nexit 9\n")
+	if err := os.Chmod(failingScript, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := runEnv(t, o, "hooks", "subscribe", "--by", "failing", "--", failingScript); r.exit != 0 {
+		t.Fatal(r.stderr)
+	}
+	hangScript := writeFile(t, filepath.Join(f.bin, "sub-hang"), "#!/bin/sh\nsleep 30\n")
+	if err := os.Chmod(hangScript, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if r := runEnv(t, o, "hooks", "subscribe", "--by", "hanging", "--", hangScript); r.exit != 0 {
+		t.Fatal(r.stderr)
+	}
+
+	// Run emit with $TMUX_PANE=%42 and unknown flags, and spawn it under a fake
+	// `claude` parent process so the ancestor PID walk resolves the parent PID!
+	oEmit := o
+	oEmit.env = append(append([]string{}, o.env...), "TMUX_PANE=%42")
+	claudeLauncher := writeFile(t, filepath.Join(f.bin, "claude"),
+		"#!/bin/sh\n"+
+			"printf '{\"session_id\":\"6f1c2a9e-0000-4000-8000-000000000001\",\"source\":\"startup\",\"secret\":\"SECRET_HOOK_TOKEN_XYZ\"}' | "+
+			"\""+gigBinary+"\" hooks emit --cli claude --moment tool_start --unknown-flag foo\n"+
+			"exit $?\n")
+	if err := os.Chmod(claudeLauncher, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := startBinaryEnv(t, oEmit, claudeLauncher)
+	wantParentPID := p.pid()
+	res := p.wait()
+	if res.exit != 0 || res.stdout != "" || res.stderr != "" {
+		t.Fatalf("emit via claude parent: exit=%d stdout=%q stderr=%q, want 0 and empty stdio", res.exit, res.stdout, res.stderr)
+	}
+
+	gotBytes, err := os.ReadFile(healthyOut)
+	if err != nil {
+		t.Fatalf("healthy subscriber output missing: %v", err)
+	}
+	var got struct {
+		Schema    int            `json:"schema"`
+		CLI       string         `json:"cli"`
+		Moment    string         `json:"moment"`
+		SessionID string         `json:"session_id"`
+		Chat      string         `json:"chat"`
+		Source    string         `json:"source"`
+		PID       *int           `json:"pid"`
+		Raw       map[string]any `json:"raw"`
+	}
+	if err := json.Unmarshal(gotBytes, &got); err != nil {
+		t.Fatalf("healthy subscriber JSON invalid: %v\n%s", err, gotBytes)
+	}
+	if got.Schema != 1 || got.CLI != "claude" || got.Moment != "tool_start" || got.Chat != "claude:6f1c2a9e-0000-4000-8000-000000000001" {
+		t.Errorf("normalized event = %+v", got)
+	}
+	if got.PID == nil || *got.PID != wantParentPID {
+		t.Errorf("pid = %v, want parent claude pid %d", got.PID, wantParentPID)
+	}
+	if envPane := readFile(t, healthyEnv); envPane != "%42" {
+		t.Errorf("TMUX_PANE = %q, want %%42", envPane)
+	}
+	if _, err := os.Stat(codexMarker); !os.IsNotExist(err) {
+		t.Error("codex-only subscriber ran on claude event")
+	}
+
+	// Never-fail & zero-leak checks: missing $HOME, malformed JSON stdin, missing flag value.
+	oNoHome := o
+	oNoHome.noHome = true
+	oNoHome.stdin = "SECRET_RAW_STDIN_LEAK_CHECK"
+	if r := runEnv(t, oNoHome, "hooks", "emit", "--cli"); r.exit != 0 || r.stdout != "" || r.stderr != "" {
+		t.Errorf("emit without HOME / bad flag: exit=%d stdout=%q stderr=%q", r.exit, r.stdout, r.stderr)
+	}
+	oLeak := o
+	oLeak.stdin = "SECRET_RAW_STDIN_LEAK_CHECK {{not json"
+	if r := runEnv(t, oLeak, "hooks", "emit", "--cli", "claude", "--moment", "idle", "--bogus"); r.exit != 0 || r.stdout != "" || r.stderr != "" {
+		t.Errorf("emit invalid JSON: exit=%d stdout=%q stderr=%q", r.exit, r.stdout, r.stderr)
+	}
+}
