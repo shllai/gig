@@ -51,7 +51,17 @@ func usableOnly(names ...string) func(string) bool {
 
 func writeHookFile(t *testing.T, root, name, body string) string {
 	t.Helper()
-	path := filepath.Join(root, "hooks.d", name+".yaml")
+	return writeFileIn(t, root, "context.d", name, body)
+}
+
+func writeLegacyHookFile(t *testing.T, root, name, body string) string {
+	t.Helper()
+	return writeFileIn(t, root, "hooks.d", name, body)
+}
+
+func writeFileIn(t *testing.T, root, dir, name, body string) string {
+	t.Helper()
+	path := filepath.Join(root, dir, name+".yaml")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -346,7 +356,7 @@ func TestLoad_ReadsHooksInNameOrder(t *testing.T) {
 	if !reflect.DeepEqual(names, []string{"B", "a", "b"}) { // byte-wise: upper case sorts first
 		t.Errorf("order = %v", names)
 	}
-	if h := s.Hooks[1]; !reflect.DeepEqual(h.Argv, []string{"/bin/echo", "hi there"}) || h.Path != filepath.Join(root, "hooks.d", "a.yaml") {
+	if h := s.Hooks[1]; !reflect.DeepEqual(h.Argv, []string{"/bin/echo", "hi there"}) || h.Path != filepath.Join(root, "context.d", "a.yaml") {
 		t.Errorf("hook a = %+v", h)
 	}
 }
@@ -385,7 +395,7 @@ func TestAddRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(root, "hooks.d", "hexokit.yaml"); h.Path != want || h.Name != "hexokit" {
+	if want := filepath.Join(root, "context.d", "hexokit.yaml"); h.Path != want || h.Name != "hexokit" {
 		t.Errorf("hook = %+v, want path %s", h, want)
 	}
 	if got := Load(root).Hooks; len(got) != 1 || !reflect.DeepEqual(got[0].Argv, []string{"xk", "gig-context", "-v"}) {
@@ -406,5 +416,71 @@ func TestAddRemove(t *testing.T) {
 	}
 	if err := Remove(root, "hexokit"); err == nil || !strings.Contains(err.Error(), `hook "hexokit" does not exist`) {
 		t.Errorf("second Remove: %v", err)
+	}
+}
+
+func TestLoad_ContextDirAndLegacyFallback(t *testing.T) {
+	root := t.TempDir()
+	writeHookFile(t, root, "shared", "argv: [from-context]\n")
+	writeHookFile(t, root, "z-ctx", "argv: [z]\n")
+	writeLegacyHookFile(t, root, "shared", "argv: [from-legacy]\n")
+	writeLegacyHookFile(t, root, "a-legacy", "argv: [a]\n")
+
+	s := Load(root)
+	if len(s.Warnings) != 0 {
+		t.Fatalf("warnings = %v", s.Warnings)
+	}
+	want := []Hook{
+		{Name: "a-legacy", Argv: []string{"a"}, Path: filepath.Join(root, "hooks.d", "a-legacy.yaml")},
+		{Name: "shared", Argv: []string{"from-context"}, Path: filepath.Join(root, "context.d", "shared.yaml")},
+		{Name: "z-ctx", Argv: []string{"z"}, Path: filepath.Join(root, "context.d", "z-ctx.yaml")},
+	}
+	if !reflect.DeepEqual(s.Hooks, want) {
+		t.Errorf("hooks = %+v, want %+v", s.Hooks, want)
+	}
+}
+
+func TestAdd_MigratesLegacyHook(t *testing.T) {
+	root := t.TempDir()
+	legacy := writeLegacyHookFile(t, root, "hexokit", "argv: [old]\n")
+
+	h, err := Add(root, "hexokit", []string{"xk", "gig-context"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(root, "context.d", "hexokit.yaml"); h.Path != want {
+		t.Errorf("path = %q, want %q", h.Path, want)
+	}
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Errorf("legacy %s still exists after Add migration (err=%v)", legacy, err)
+	}
+	got := Load(root).Hooks
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Argv, []string{"xk", "gig-context"}) {
+		t.Errorf("loaded = %+v", got)
+	}
+}
+
+func TestRemove_BothDirectories(t *testing.T) {
+	root := t.TempDir()
+	legacyOnly := writeLegacyHookFile(t, root, "only-legacy", "argv: [a]\n")
+	if err := Remove(root, "only-legacy"); err != nil {
+		t.Fatalf("Remove legacy-only: %v", err)
+	}
+	if _, err := os.Stat(legacyOnly); !os.IsNotExist(err) {
+		t.Errorf("legacy file still exists: %v", err)
+	}
+
+	ctxBoth := writeHookFile(t, root, "both", "argv: [new]\n")
+	legacyBoth := writeLegacyHookFile(t, root, "both", "argv: [old]\n")
+	if err := Remove(root, "both"); err != nil {
+		t.Fatalf("Remove both: %v", err)
+	}
+	for _, p := range []string{ctxBoth, legacyBoth} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s still exists after Remove: %v", p, err)
+		}
+	}
+	if err := Remove(root, "both"); err == nil || !strings.Contains(err.Error(), `hook "both" does not exist`) {
+		t.Errorf("Remove absent from both: %v", err)
 	}
 }
