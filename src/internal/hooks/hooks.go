@@ -1,7 +1,8 @@
-// Package hooks runs context hooks: commands a tool registers in
-// ~/.config/gig/hooks.d/ that gig asks, on every lookup without --preset,
-// "which preset applies here?". The hook prints a preset name; gig is neutral
-// about who the caller is and what its context means (Constitution IV).
+// Package hooks runs context providers (context hooks): commands a tool
+// registers in ~/.config/gig/context.d/ (with fallback to legacy hooks.d/)
+// that gig asks, on every lookup without --preset, "which preset applies
+// here?". The hook prints a preset name; gig is neutral about who the caller
+// is and what its context means (Constitution IV).
 //
 // A hook is a source like any other, so it is fail-open and fast
 // (Constitution III): one that cannot start, fails, prints nonsense or takes

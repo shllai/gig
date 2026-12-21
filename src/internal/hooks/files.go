@@ -17,61 +17,90 @@ import (
 )
 
 const (
-	dirName = "hooks.d"
-	fileExt = ".yaml"
-	keyArgv = "argv"
+	dirName       = "context.d"
+	legacyDirName = "hooks.d"
+	fileExt       = ".yaml"
+	keyArgv       = "argv"
 )
 
-// Hook is one registered context hook: hooks.d/<Name>.yaml.
+// Hook is one registered context provider: context.d/<Name>.yaml (or legacy
+// hooks.d/<Name>.yaml).
 type Hook struct {
 	Name string   `json:"name"`
 	Argv []string `json:"argv"`
 	Path string   `json:"path"`
 }
 
-// Set is the registered hooks in run order: byte-wise by name.
+// Set is the registered context providers in run order: byte-wise by name.
 type Set struct {
-	Hooks    []Hook
-	Warnings []string // problems found while loading, without "warning:"
-	DirError error    // directory read error, including a missing directory
+	Hooks           []Hook
+	Warnings        []string // all problems found while loading, without "warning:"
+	ContextWarnings []string // warnings from context.d/ only
+	DirError        error    // context.d directory read error, including a missing directory
+	LegacyNames     []string // hook names loaded from legacy hooks.d/, sorted
+	LegacyWarnings  []string // warnings from legacy hooks.d/ only
+	LegacyDirError  error    // legacy hooks.d directory read error, including a missing directory
 }
 
-// Load reads every file under <root>/hooks.d. Reading is fail-open
-// (Constitution III): a missing directory is empty, and an unreadable or
-// malformed file, or one whose name is not a valid hook name, is skipped with
-// a warning.
+// Load reads every file under <root>/context.d, then falls back to legacy
+// <root>/hooks.d for any hook name not present in context.d. Reading is
+// fail-open (Constitution III): a missing directory is empty, and an
+// unreadable or malformed file, or one whose name is not a valid hook name, is
+// skipped with a warning.
 func Load(root string) *Set {
 	s := &Set{}
-	dir := filepath.Join(root, dirName)
+	seen := map[string]bool{}
+
+	ctxHooks, ctxWarnings, ctxErr := loadDir(filepath.Join(root, dirName), seen)
+	s.Hooks = append(s.Hooks, ctxHooks...)
+	s.ContextWarnings = ctxWarnings
+	s.Warnings = append(s.Warnings, ctxWarnings...)
+	s.DirError = ctxErr
+
+	legHooks, legWarnings, legErr := loadDir(filepath.Join(root, legacyDirName), seen)
+	s.Hooks = append(s.Hooks, legHooks...)
+	for _, h := range legHooks {
+		s.LegacyNames = append(s.LegacyNames, h.Name)
+	}
+	s.LegacyWarnings = legWarnings
+	s.Warnings = append(s.Warnings, legWarnings...)
+	s.LegacyDirError = legErr
+
+	sort.Slice(s.Hooks, func(i, j int) bool { return s.Hooks[i].Name < s.Hooks[j].Name })
+	sort.Strings(s.LegacyNames)
+	return s
+}
+
+func loadDir(dir string, seen map[string]bool) ([]Hook, []string, error) {
 	files, err := os.ReadDir(dir)
 	if err != nil {
-		s.DirError = err
-		return s
+		return nil, nil, err
 	}
+	var loaded []Hook
+	var warnings []string
 	for _, f := range files {
 		if f.IsDir() || !strings.HasSuffix(f.Name(), fileExt) || strings.HasPrefix(f.Name(), ".") {
 			continue
 		}
 		name := strings.TrimSuffix(f.Name(), fileExt)
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
 		path := filepath.Join(dir, f.Name())
 		if !roles.ValidName(name) {
-			s.warn("skipping %s: %q is not a valid hook name", path, name)
+			warnings = append(warnings, fmt.Sprintf("skipping %s: %q is not a valid hook name", path, name))
 			continue
 		}
-		argv, warnings, err := readArgv(path)
-		s.Warnings = append(s.Warnings, warnings...)
+		argv, fileWarnings, err := readArgv(path)
+		warnings = append(warnings, fileWarnings...)
 		if err != nil {
-			s.warn("skipping %s: %v", path, err)
+			warnings = append(warnings, fmt.Sprintf("skipping %s: %v", path, err))
 			continue
 		}
-		s.Hooks = append(s.Hooks, Hook{Name: name, Argv: argv, Path: path})
+		loaded = append(loaded, Hook{Name: name, Argv: argv, Path: path})
 	}
-	sort.Slice(s.Hooks, func(i, j int) bool { return s.Hooks[i].Name < s.Hooks[j].Name })
-	return s
-}
-
-func (s *Set) warn(format string, args ...any) {
-	s.Warnings = append(s.Warnings, fmt.Sprintf(format, args...))
+	return loaded, warnings, nil
 }
 
 // readArgv reads a hook file's argv. The warnings are for ignored keys; the
@@ -132,11 +161,13 @@ func ArgvList(node *yaml.Node) ([]string, error) {
 	return argv, nil
 }
 
-func hookPath(root, name string) string { return filepath.Join(root, dirName, name+fileExt) }
+func hookPath(root, name string) string       { return filepath.Join(root, dirName, name+fileExt) }
+func legacyHookPath(root, name string) string { return filepath.Join(root, legacyDirName, name+fileExt) }
 
-// Add writes hooks.d/<name>.yaml, replacing a hook of the same name. argv is
-// stored verbatim and argv[0] is not checked for existence: a missing binary
-// shows as a warning at lookup time.
+// Add writes context.d/<name>.yaml, replacing a provider of the same name, and
+// best-effort removes any legacy hooks.d/<name>.yaml duplicate. argv is stored
+// verbatim and argv[0] is not checked for existence: a missing binary shows as
+// a warning at lookup time.
 func Add(root, name string, argv []string) (Hook, error) {
 	if !roles.ValidName(name) {
 		return Hook{}, fmt.Errorf("invalid hook name %q", name)
@@ -159,20 +190,29 @@ func Add(root, name string, argv []string) (Hook, error) {
 	if err := config.AtomicWrite(path, buf.Bytes()); err != nil {
 		return Hook{}, fmt.Errorf("cannot write %s: %w", path, err)
 	}
+	_ = os.Remove(legacyHookPath(root, name))
 	return Hook{Name: name, Argv: argv, Path: path}, nil
 }
 
-// Remove deletes hooks.d/<name>.yaml; a hook that does not exist is an error.
+// Remove deletes context.d/<name>.yaml and/or legacy hooks.d/<name>.yaml; a
+// hook absent from both directories is an error.
 func Remove(root, name string) error {
 	if !roles.ValidName(name) {
 		return fmt.Errorf("invalid hook name %q", name)
 	}
-	path := hookPath(root, name)
-	if err := os.Remove(path); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("hook %q does not exist", name)
+	removed := false
+	for _, path := range []string{hookPath(root, name), legacyHookPath(root, name)} {
+		err := os.Remove(path)
+		if err == nil {
+			removed = true
+			continue
 		}
-		return fmt.Errorf("cannot remove %s: %w", path, err)
+		if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("cannot remove %s: %w", path, err)
+		}
+	}
+	if !removed {
+		return fmt.Errorf("hook %q does not exist", name)
 	}
 	return nil
 }

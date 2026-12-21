@@ -484,3 +484,24 @@ func TestRemove_BothDirectories(t *testing.T) {
 		t.Errorf("Remove absent from both: %v", err)
 	}
 }
+
+func TestLoad_SeparatesContextAndLegacyDiagnostics(t *testing.T) {
+	root := t.TempDir()
+	writeHookFile(t, root, "bad-ctx", "argv: []\n")
+	writeLegacyHookFile(t, root, "leg-ok", "argv: [echo]\n")
+	writeLegacyHookFile(t, root, "bad-leg", "argv: []\n")
+
+	s := Load(root)
+	if !reflect.DeepEqual(s.LegacyNames, []string{"leg-ok"}) {
+		t.Errorf("LegacyNames = %v, want [leg-ok]", s.LegacyNames)
+	}
+	if len(s.ContextWarnings) != 1 || !strings.Contains(s.ContextWarnings[0], "bad-ctx.yaml") {
+		t.Errorf("ContextWarnings = %v", s.ContextWarnings)
+	}
+	if len(s.LegacyWarnings) != 1 || !strings.Contains(s.LegacyWarnings[0], "bad-leg.yaml") {
+		t.Errorf("LegacyWarnings = %v", s.LegacyWarnings)
+	}
+	if len(s.Warnings) != 2 {
+		t.Errorf("Warnings = %v, want 2 combined warnings", s.Warnings)
+	}
+}
