@@ -49,7 +49,7 @@ Exit codes: 0 success, 1 operational failure, 2 usage error.`,
 	}
 	cmd.Flags().BoolVar(&unused, "json", false, "")
 	_ = cmd.Flags().MarkHidden("json")
-	cmd.AddCommand(eventsLsCmd(), eventsInstallCmd(), eventsRmCmd(), eventsStatusCmd(), eventsSubscribeCmd(), eventsUnsubscribeCmd())
+	cmd.AddCommand(eventsLsCmd(), eventsInstallCmd(), eventsRmCmd(), eventsStatusCmd(), eventsSubscribeCmd(), eventsUnsubscribeCmd(), eventsEmitCmd())
 	return cmd
 }
 
@@ -566,6 +566,43 @@ Exit codes: 0 success, 1 not subscribed or operational failure, 2 usage error.`,
 	}
 	cmd.Flags().StringVar(&by, "by", "", "the subscribing tool's name (required)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as a schema-1 JSON envelope")
+	return cmd
+}
+
+func eventsEmitCmd() *cobra.Command {
+	var (
+		cli    string
+		moment string
+	)
+	cmd := &cobra.Command{
+		Use:                "emit --cli <cli> --moment <moment>",
+		Short:              "Normalize and fan out a lifecycle hook event to subscribers",
+		Hidden:             true,
+		Args:               cobra.ArbitraryArgs,
+		SilenceUsage:       true,
+		SilenceErrors:      true,
+		FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root, _ := config.Root()
+			var lookupDef func(string) (*clis.Definition, error)
+			if root != "" {
+				if defs, err := clis.Load(root); err == nil {
+					lookupDef = defs.Lookup
+				}
+			}
+			events.Emit(events.EmitOptions{
+				CLI:       cli,
+				Moment:    moment,
+				Stdin:     cmd.InOrStdin(),
+				Root:      root,
+				LookupDef: lookupDef,
+			})
+			return nil
+		},
+	}
+	cmd.SetFlagErrorFunc(func(*cobra.Command, error) error { return nil })
+	cmd.Flags().StringVar(&cli, "cli", "", "CLI name")
+	cmd.Flags().StringVar(&moment, "moment", "", "lifecycle moment")
 	return cmd
 }
 

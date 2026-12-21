@@ -416,7 +416,7 @@ func TestHooksEmit_NormalizationFanOutIsolationAndNeverFail(t *testing.T) {
 	outDir := t.TempDir()
 	healthyOut := filepath.Join(outDir, "healthy.json")
 	healthyEnv := filepath.Join(outDir, "healthy.env")
-	healthyScript := writeFile(t, filepath.Join(f.bin, "sub-healthy"), "#!/bin/sh\ncat > \""+healthyOut+"\"\nprintf '%s' \"$TMUX_PANE\" > \""+healthyEnv+"\"\n")
+	healthyScript := writeFile(t, filepath.Join(f.bin, "sub-healthy"), "#!/bin/sh\n/bin/cat > \""+healthyOut+"\"\nprintf '%s' \"$TMUX_PANE\" > \""+healthyEnv+"\"\n")
 	if err := os.Chmod(healthyScript, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -426,7 +426,7 @@ func TestHooksEmit_NormalizationFanOutIsolationAndNeverFail(t *testing.T) {
 
 	// Filtered-out subscriber (only codex) must NOT run on claude events.
 	codexMarker := filepath.Join(outDir, "codex-ran")
-	codexScript := writeFile(t, filepath.Join(f.bin, "sub-codex"), "#!/bin/sh\ntouch \""+codexMarker+"\"\n")
+	codexScript := writeFile(t, filepath.Join(f.bin, "sub-codex"), "#!/bin/sh\n: > \""+codexMarker+"\"\n")
 	if err := os.Chmod(codexScript, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestHooksEmit_NormalizationFanOutIsolationAndNeverFail(t *testing.T) {
 	if r := runEnv(t, o, "hooks", "subscribe", "--by", "failing", "--", failingScript); r.exit != 0 {
 		t.Fatal(r.stderr)
 	}
-	hangScript := writeFile(t, filepath.Join(f.bin, "sub-hang"), "#!/bin/sh\nsleep 30\n")
+	hangScript := writeFile(t, filepath.Join(f.bin, "sub-hang"), "#!/bin/sh\n/bin/sleep 30\n")
 	if err := os.Chmod(hangScript, 0o755); err != nil {
 		t.Fatal(err)
 	}
