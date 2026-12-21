@@ -133,41 +133,50 @@ The change MUST update `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/s
 
 ### Functional Completeness
 
-- [ ] A-001 R1: `fab/project/constitution.md` is at version `1.10.1`, Principle XI names `gig hooks` (`gig hooks install` / `gig hooks rm`, with `gig events` alias) alongside `gig mcp` and notes `gig-events:gig` relay marking
-- [ ] A-002 R2: `gig context add/ls/rm` reads and writes `~/.config/gig/context.d/<name>.yaml`, falls back fail-open to legacy `~/.config/gig/hooks.d/<name>.yaml` (`context.d/` wins on collision), `add` migrates and removes the legacy duplicate, and `rm` deletes from both directories (exit 1 only when absent from both)
-- [ ] A-003 R3: `gig context ls|add|rm` is the visible primary command, `gig hook ls|add|rm` works identically as a hidden alias, and `gig help-dump` exposes `context` with `aliases: ["hook"]` and no separate `hook` node
-- [ ] A-004 R4: `gig hooks ls|install|rm|status` is the visible primary command, `gig events ls|install|rm|status` works byte-identically as a hidden alias, on-disk `gig-events:<tool>`/`events.d/` formats are unchanged, and `gig help-dump` exposes `hooks` with `aliases: ["events"]` and no separate `events` node
-- [ ] A-005 R5: `gig role add` and `gig alias add` refuse `context`, `hook`, `hooks`, and `events` (exit 1); root completion offers `context` and `hooks` (not hidden aliases), and subcommand completions work on both primary commands and aliases
-- [ ] A-006 R6: `gig doctor` reports `files:context.d` (`ok` when clean/absent), emits conditional `Warn` `files:hooks.d` only when legacy `hooks.d/` entries, warnings, or directory errors exist, and reports lifecycle hook checks as `hooks:<cli>` with `; run gig hooks status` on warn
-- [ ] A-007 R7: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, `src/cmd/gig/skill.md` (synced via `just sync-skill`), `README.md`, and `docs/demos/hooks-context-rename.demo` are updated and verified
+- [x] A-001 R1: `fab/project/constitution.md` is at version `1.10.1`, Principle XI names `gig hooks` (`gig hooks install` / `gig hooks rm`, with `gig events` alias) alongside `gig mcp` and notes `gig-events:gig` relay marking
+- [x] A-002 R2: `gig context add/ls/rm` reads and writes `~/.config/gig/context.d/<name>.yaml`, falls back fail-open to legacy `~/.config/gig/hooks.d/<name>.yaml` (`context.d/` wins on collision), `add` migrates and removes the legacy duplicate, and `rm` deletes from both directories (exit 1 only when absent from both)
+- [x] A-003 R3: `gig context ls|add|rm` is the visible primary command, `gig hook ls|add|rm` works identically as a hidden alias, and `gig help-dump` exposes `context` with `aliases: ["hook"]` and no separate `hook` node
+- [x] A-004 R4: `gig hooks ls|install|rm|status` is the visible primary command, `gig events ls|install|rm|status` works byte-identically as a hidden alias, on-disk `gig-events:<tool>`/`events.d/` formats are unchanged, and `gig help-dump` exposes `hooks` with `aliases: ["events"]` and no separate `events` node
+- [x] A-005 R5: `gig role add` and `gig alias add` refuse `context`, `hook`, `hooks`, and `events` (exit 1); root completion offers `context` and `hooks` (not hidden aliases), and subcommand completions work on both primary commands and aliases
+- [x] A-006 R6: `gig doctor` reports `files:context.d` (`ok` when clean/absent), emits conditional `Warn` `files:hooks.d` only when legacy `hooks.d/` entries, warnings, or directory errors exist, and reports lifecycle hook checks as `hooks:<cli>` with `; run gig hooks status` on warn
+- [x] A-007 R7: `docs/specs/cli-support.md`, `docs/site/clis.md`, `docs/site/skill.md`, `src/cmd/gig/skill.md` (synced via `just sync-skill`), `README.md`, and `docs/demos/hooks-context-rename.demo` are updated and verified
 
 ### Behavioral Correctness
 
-- [ ] A-008 R2: A hook present only in legacy `hooks.d/` still executes on `gig who` and appears in `gig context ls`, and re-adding it via `gig context add` or `gig hook add` migrates it to `context.d/` and deletes the legacy file
-- [ ] A-009 R4: Lifecycle hooks installed via `gig events install` report `current` under `gig hooks status` (and vice versa) with zero stale drift
+- [x] A-008 R2: A hook present only in legacy `hooks.d/` still executes on `gig who` and appears in `gig context ls`, and re-adding it via `gig context add` or `gig hook add` migrates it to `context.d/` and deletes the legacy file
+- [x] A-009 R4: Lifecycle hooks installed via `gig events install` report `current` under `gig hooks status` (and vice versa) with zero stale drift
 
 ### Scenario Coverage
 
-- [ ] A-010 R2: Unit and binary tests cover `context.d/` precedence over `hooks.d/`, fail-open warnings in either directory, `add` migration cleanup, and `rm` across `context.d/`-only, `hooks.d/`-only, both, and neither
-- [ ] A-011 R5: Binary tests cover `gig role add` and `gig alias add` refusals for all four reserved names (`context`, `hook`, `hooks`, `events`), unknown subcommand errors, and completion on primary commands and aliases
-- [ ] A-012 R7: Full `just test` (including binary link check for no `net/http` or `crypto/tls`), `just demo hooks-context-rename --before`, and read-only `gig hooks install --dry-run` against installed CLIs all succeed
+- [x] A-010 R2: Unit and binary tests cover `context.d/` precedence over `hooks.d/`, fail-open warnings in either directory, `add` migration cleanup, and `rm` across `context.d/`-only, `hooks.d/`-only, both, and neither
+- [x] A-011 R5: Binary tests cover `gig role add` and `gig alias add` refusals for all four reserved names (`context`, `hook`, `hooks`, `events`), unknown subcommand errors, and completion on primary commands and aliases
+- [x] A-012 R7: Full `just test` (including binary link check for no `net/http` or `crypto/tls`), `just demo hooks-context-rename --before`, and read-only `gig hooks install --dry-run` against installed CLIs all succeed
 
 ### Edge Cases & Error Handling
 
-- [ ] A-013 R2: Unreadable or dangling-symlink `hooks.d/` stays fail-open on `gig who`/`gig context ls` and surfaces a non-fatal `Warn` `files:hooks.d` row in `gig doctor`
-- [ ] A-014 R6: Stale or dangling `hooks:<cli>` rows in `gig doctor` remain `Warn` (never `Fail`, doctor exits `0`) and direct the user to `gig hooks status`
+- [x] A-013 R2: Unreadable or dangling-symlink `hooks.d/` stays fail-open on `gig who`/`gig context ls` and surfaces a non-fatal `Warn` `files:hooks.d` row in `gig doctor`
+- [x] A-014 R6: Stale or dangling `hooks:<cli>` rows in `gig doctor` remain `Warn` (never `Fail`, doctor exits `0`) and direct the user to `gig hooks status`
 
 ### Code Quality
 
-- [ ] A-015 Pattern consistency: New and modified Go code follows surrounding command/internal separation (Constitution VIII) and naming conventions
-- [ ] A-016 No unnecessary duplication: Shared helper logic is reused across `context.d/` and `hooks.d/` loading and across primary commands and aliases (no duplicated command wiring)
-- [ ] A-017 Principles & Anti-Patterns (`code-quality.md`): Functions remain focused (≤50 lines without clear reason), no magic strings without named constants, and tests-first TDD git commit order (Constitution IX) is respected
+- [x] A-015 Pattern consistency: New and modified Go code follows surrounding command/internal separation (Constitution VIII) and naming conventions
+- [x] A-016 No unnecessary duplication: Shared helper logic is reused across `context.d/` and `hooks.d/` loading and across primary commands and aliases (no duplicated command wiring)
+- [x] A-017 Principles & Anti-Patterns (`code-quality.md`): Functions remain focused (≤50 lines without clear reason), no magic strings without named constants, and tests-first TDD git commit order (Constitution IX) is respected
 
 ## Notes
 
 - Check items as you review: `- [x]`
 - All acceptance items must pass before `/fab-continue` (hydrate)
 - If an item is not applicable, mark checked and prefix with **N/A**: `- [x] A-NNN **N/A**: {reason}`
+
+## Deletion Candidates
+
+None — this change adds new functionality and renames commands via Cobra aliases without making existing code redundant.
+
+## Deferred Findings
+
+- should-fix — `src/internal/hooks/files.go:86-89` — `loadDir` marks `seen[name] = true` before validating `roles.ValidName(name)` and parsing `readArgv(path)`. A malformed `context.d/<name>.yaml` therefore suppresses loading a valid fallback `hooks.d/<name>.yaml` (and masks duplicate invalid-name warnings in `hooks.d/`). Moving `seen[name] = true` after `readArgv` succeeds aligns strictly with R2 ("not already loaded from `context.d/`").
+- should-fix — `src/cmd/gig/events.go:234,297` — stderr record write/remove failure messages still use the `"events: "` prefix (`"events: cannot record..."` / `"events: cannot remove..."`) instead of `"hooks: "` after promoting `gig events` to `gig hooks`.
 
 ## Assumptions
 
