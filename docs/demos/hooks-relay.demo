@@ -1,0 +1,11 @@
+# gig-owned lifecycle hook relay: subscribe, bare install (--adopt), status,
+# stateless normalized emit, doctor hook-sub checks, unsubscribe, and bare rm.
+# All commands run inside the isolated temp-HOME/PATH demo rig.
+gig hooks subscribe --by hexokit --moments turn_start,idle --cli claude -- /bin/sh -c 'cat > "$HOME/delivered.json"'
+gig hooks install --by legacy --cli claude -- /bin/true {cli} {moment}
+gig hooks install --adopt legacy
+gig hooks status
+gig doctor
+printf '{"session_id":"6f1c2a9e-0000-4000-8000-000000000001","source":"startup"}\n' | gig hooks emit --cli claude --moment turn_start && cat "$HOME/delivered.json"
+gig hooks unsubscribe --by hexokit
+gig hooks rm

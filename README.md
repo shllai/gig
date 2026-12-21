@@ -63,15 +63,18 @@ Built so far:
 - **Lifecycle hooks:** each definition maps its CLI's native hook events onto
   gig's moments (`session_start`, `turn_start`, `tool_start`, `tool_end`,
   `waiting`, `idle`, `session_end`, `compact`, `subagent_start`, `subagent_end`).
-  `gig hooks install --by <tool> -- <argv…>` (legacy alias `gig events`)
+  Bare `gig hooks install [--adopt <tool>]` (legacy alias `gig events`)
   alongside `gig mcp install` are the only commands that write into another tool's
-  configuration: every entry is marked with the tool's name, leaves other tools'
-  and the person's entries untouched, and substitutes the per-CLI payload facts
-  into the argv once. The installed entry receives the CLI's payload on stdin,
-  discards its output and always exits 0, so it can never inject context, answer
-  a permission or block a tool. `gig hooks status` reports current, stale and
-  dangling entries, and `gig hooks rm --by <tool>` removes only that tool's
-  entries.
+  configuration: `gig` installs a single `gig-events:gig` relay entry per moment
+  invoking `gig hooks emit`, leaving other tools' and the person's entries
+  untouched, while consumers register via `gig hooks subscribe --by <tool> -- <argv…>`
+  in `~/.config/gig/subscribers.d/<tool>.yaml` with zero agent CLI config edits.
+  When an agent fires a hook, stateless `gig hooks emit` normalizes per-CLI
+  payloads and ancestor process PIDs into a schema-1 JSON event and fans it out
+  concurrently (5 s timeout, always exit 0) to matching subscribers. Legacy
+  `gig hooks install --by <tool> -- <argv…>` remains supported. `gig hooks status`
+  reports CLI hook states and registered subscribers, and bare `gig hooks rm`
+  (or `rm --by <tool>`) removes only that tool's entries.
 - **Shipped roles** are `session`, `orchestrator`, `worker`, `review` and `fast`,
   each with model and effort defaults per CLI. By default, `orchestrator` follows
   the session's CLI, while `review` and `fast` follow the worker's CLI. A tool
@@ -192,9 +195,11 @@ gig chat stats claude:6f1c…  # how full that conversation's context is
 gig who worker --resume claude:6f1c… --json   # reopen one, with the CLI that wrote it
 gig start --fork codex:01J…  # branch one
 gig hooks ls                 # which CLIs report lifecycle moments, and to whom (alias: events)
-gig hooks install --by hexokit -- xk agent hook --agent {cli} {moment}   # install hooks
-gig hooks status             # current, stale or dangling lifecycle hooks
-gig hooks rm --by hexokit    # remove only that tool's hooks
+gig hooks install            # install gig's relay hook into installed agent CLI configs (--adopt <tool> migrates)
+gig hooks subscribe --by hexokit -- xk agent hook --gig-event   # subscribe to normalized events (subscribers.d/)
+gig hooks unsubscribe --by hexokit                               # unsubscribe without touching agent CLI configs
+gig hooks status             # CLI hook install state and subscriber runnability
+gig hooks rm                 # remove gig's relay hooks (or --by <tool> for legacy installs)
 gig doctor                   # check the local setup and see which preset applies here
 gig preset ls                # every preset, its source, and the machine default
 gig preset use codex         # make a preset the machine default (use --clear to unset)
