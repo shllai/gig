@@ -368,24 +368,63 @@ func normalizeListRow(row ListRow) ListRow {
 	return row
 }
 
-// InstallOptions is one `gig events install` run. All is every definition with
+// ResolveGigBinary resolves gig's executable path once at install time for
+// the relay hook command. It prefers exec.LookPath(os.Args[0]) converted to an
+// absolute path without resolving symlinks (so in-place upgrades via
+// shll/Homebrew symlinks remain valid), falling back to os.Executable().
+func ResolveGigBinary() (string, error) {
+	arg0 := ""
+	if len(os.Args) > 0 {
+		arg0 = os.Args[0]
+	}
+	return resolveGigBinary(arg0, exec.LookPath, os.Executable)
+}
+
+func resolveGigBinary(arg0 string, lookPath func(string) (string, error), executable func() (string, error)) (string, error) {
+	if arg0 != "" {
+		if found, err := lookPath(arg0); err == nil && found != "" {
+			if abs, absErr := filepath.Abs(found); absErr == nil {
+				return abs, nil
+			}
+			return found, nil
+		}
+	}
+	exe, err := executable()
+	if err != nil {
+		return "", err
+	}
+	if abs, absErr := filepath.Abs(exe); absErr == nil {
+		return abs, nil
+	}
+	return exe, nil
+}
+
+// RelayArgv returns the default relay command argv installed under gig-events:gig.
+func RelayArgv(gigBin string) []string {
+	return []string{gigBin, "hooks", "emit", "--cli", phCLI, "--moment", phMoment}
+}
+
+// InstallOptions is one `gig hooks install` run. All is every definition with
 // events (for shared-path detection); CLIs are the resolved targets.
 type InstallOptions struct {
-	Root   string
-	By     string
-	Argv   []string
-	All    []*clis.Definition
-	CLIs   []*clis.Definition
-	DryRun bool
+	Root     string
+	By       string
+	Argv     []string
+	All      []*clis.Definition
+	CLIs     []*clis.Definition
+	Adopt    []string
+	Explicit bool
+	DryRun   bool
 }
 
 // InstallOutcome is what an install run reports. RecordErr names a failure to
 // write the events.d record; it fails the run.
 type InstallOutcome struct {
-	Record    string
-	RecordErr string
-	CLIs      []CLIAction
-	Failed    bool
+	Record         string
+	RecordErr      string
+	AdoptedRemoved []string
+	CLIs           []CLIAction
+	Failed         bool
 }
 
 // Install writes tool's entries into every target CLI and records argv. The
@@ -408,39 +447,68 @@ func Install(o InstallOptions) InstallOutcome {
 		CodexConfigPrev:    prevRec.CodexConfigPrev,
 	}
 	processed := 0
+	adoptFailed := map[string]bool{}
+	targeted := map[string]bool{}
+	transferredFrom := map[string]bool{}
+
 	for _, def := range o.CLIs {
+		targeted[def.Name] = true
 		if c, dup := conflicts[def.Name]; dup {
 			out.CLIs = append(out.CLIs, CLIAction{CLI: def.Name, Path: c.Path, Action: ActionFailed, Error: conflictMessage(c)})
+			for _, adoptTool := range o.Adopt {
+				adoptFailed[adoptTool] = true
+			}
 			continue
 		}
 		inst, err := For(def)
 		if err != nil {
 			out.CLIs = append(out.CLIs, CLIAction{CLI: def.Name, Action: ActionFailed, Error: err.Error()})
+			for _, adoptTool := range o.Adopt {
+				adoptFailed[adoptTool] = true
+			}
+			continue
+		}
+		adoptedRemoved, adoptErr := removeAdoptedOnCLI(inst, def, o.Adopt, o.DryRun, adoptFailed)
+		if adoptErr != nil {
+			out.CLIs = append(out.CLIs, CLIAction{CLI: def.Name, Action: ActionFailed, Error: adoptErr.Error()})
 			continue
 		}
 		res, err := inst.Install(def, o.By, o.Argv, o.DryRun)
-		action := CLIAction{CLI: def.Name, Path: res.Path, Action: res.Action, Entries: res.Entries, Note: def.Events.Note}
+		action := CLIAction{CLI: def.Name, Path: res.Path, Action: res.Action, Entries: res.Entries, Removed: adoptedRemoved, Note: def.Events.Note}
 		if err != nil {
 			action.Action = ActionFailed
 			action.Error = err.Error()
-		} else if def.Events.ConfigFlag != nil {
-			_, cfChanged, flipped, prev, cfErr := ensureConfigFlag(def.Events.ConfigFlag, o.DryRun)
-			if cfErr != nil {
-				action.Action = ActionFailed
-				action.Error = cfErr.Error()
-			} else {
-				if cfChanged && action.Action == ActionUnchanged {
-					if o.DryRun {
-						action.Action = ActionWouldWrite
-					} else {
-						action.Action = ActionWritten
-					}
+			for _, adoptTool := range o.Adopt {
+				adoptFailed[adoptTool] = true
+			}
+		} else {
+			if adoptedRemoved > 0 && action.Action == ActionUnchanged {
+				if o.DryRun {
+					action.Action = ActionWouldWrite
+				} else {
+					action.Action = ActionWritten
 				}
-				if flipped {
-					if !rec.CodexConfigEnabled && prev == "false" {
-						rec.CodexConfigPrev = "false"
+			}
+			if def.Events.ConfigFlag != nil {
+				transferAdoptedConfigFlag(&rec, o.Adopt, prevRecords, transferredFrom)
+				_, cfChanged, flipped, prev, cfErr := ensureConfigFlag(def.Events.ConfigFlag, o.DryRun)
+				if cfErr != nil {
+					action.Action = ActionFailed
+					action.Error = cfErr.Error()
+				} else {
+					if cfChanged && action.Action == ActionUnchanged {
+						if o.DryRun {
+							action.Action = ActionWouldWrite
+						} else {
+							action.Action = ActionWritten
+						}
 					}
-					rec.CodexConfigEnabled = true
+					if flipped {
+						if !rec.CodexConfigEnabled && prev == "false" {
+							rec.CodexConfigPrev = "false"
+						}
+						rec.CodexConfigEnabled = true
+					}
 				}
 			}
 		}
@@ -449,11 +517,17 @@ func Install(o InstallOptions) InstallOutcome {
 		}
 		out.CLIs = append(out.CLIs, action)
 	}
+
+	if !o.Explicit && len(o.Adopt) > 0 {
+		cleanupAdoptedNonTargets(&out, o, targeted, conflicts, prevRecords, adoptFailed)
+	}
+
 	if !o.DryRun && processed > 0 {
 		if err := WriteFullRecord(o.Root, o.By, rec); err != nil {
 			out.RecordErr = err.Error()
 		}
 	}
+	finalizeAdoptedRecords(&out, o, prevRecords, transferredFrom, adoptFailed)
 	for _, a := range out.CLIs {
 		if a.Action == ActionFailed {
 			out.Failed = true
@@ -463,6 +537,96 @@ func Install(o InstallOptions) InstallOutcome {
 		out.Failed = true
 	}
 	return out
+}
+
+func removeAdoptedOnCLI(inst installer, def *clis.Definition, adopt []string, dryRun bool, adoptFailed map[string]bool) (int, error) {
+	removed := 0
+	for _, adoptTool := range adopt {
+		rmRes, err := inst.Remove(def, adoptTool, dryRun)
+		if err != nil {
+			adoptFailed[adoptTool] = true
+			return removed, err
+		}
+		removed += rmRes.Removed
+	}
+	return removed, nil
+}
+
+func transferAdoptedConfigFlag(rec *Record, adopt []string, prevRecords map[string]Record, transferredFrom map[string]bool) {
+	for _, adoptTool := range adopt {
+		arec, ok := prevRecords[adoptTool]
+		if !ok || !arec.CodexConfigEnabled {
+			continue
+		}
+		if !rec.CodexConfigEnabled {
+			rec.CodexConfigEnabled = true
+		}
+		if rec.CodexConfigPrev == "" && arec.CodexConfigPrev != "" {
+			rec.CodexConfigPrev = arec.CodexConfigPrev
+		}
+		transferredFrom[adoptTool] = true
+	}
+}
+
+func cleanupAdoptedNonTargets(out *InstallOutcome, o InstallOptions, targeted map[string]bool, conflicts map[string]configConflict, prevRecords map[string]Record, adoptFailed map[string]bool) {
+	for _, def := range withEvents(o.All) {
+		if targeted[def.Name] {
+			continue
+		}
+		if _, dup := conflicts[def.Name]; dup {
+			continue
+		}
+		inst, err := For(def)
+		if err != nil {
+			continue
+		}
+		for _, adoptTool := range o.Adopt {
+			rmRes, rmErr := inst.Remove(def, adoptTool, o.DryRun)
+			if rmErr != nil {
+				adoptFailed[adoptTool] = true
+				out.CLIs = append(out.CLIs, CLIAction{CLI: def.Name, Path: rmRes.Path, Action: ActionFailed, Error: rmErr.Error()})
+				continue
+			}
+			if rmRes.Removed > 0 {
+				action := rmRes.Action
+				if def.Events.ConfigFlag != nil {
+					if arec, ok := prevRecords[adoptTool]; ok && arec.CodexConfigEnabled {
+						snap, snapErr := inst.Present(def)
+						if snapErr == nil && len(otherPresentTools(snap.Tools, adoptTool)) == 0 {
+							_, _ = revertConfigFlag(def.Events.ConfigFlag, arec.CodexConfigPrev, o.DryRun)
+						}
+					}
+				}
+				out.CLIs = append(out.CLIs, CLIAction{CLI: def.Name, Path: rmRes.Path, Action: action, Removed: rmRes.Removed})
+			}
+		}
+	}
+}
+
+func finalizeAdoptedRecords(out *InstallOutcome, o InstallOptions, prevRecords map[string]Record, transferredFrom, adoptFailed map[string]bool) {
+	if o.DryRun || len(o.Adopt) == 0 {
+		return
+	}
+	for _, adoptTool := range o.Adopt {
+		if adoptFailed[adoptTool] {
+			continue
+		}
+		if !o.Explicit {
+			removed, err := RemoveRecord(o.Root, adoptTool)
+			if err != nil {
+				out.RecordErr = joinDetail(out.RecordErr, err.Error())
+			} else if removed {
+				out.AdoptedRemoved = append(out.AdoptedRemoved, RecordPath(o.Root, adoptTool))
+			}
+		} else if transferredFrom[adoptTool] {
+			arec := prevRecords[adoptTool]
+			arec.CodexConfigEnabled = false
+			arec.CodexConfigPrev = ""
+			if err := WriteFullRecord(o.Root, adoptTool, arec); err != nil {
+				out.RecordErr = joinDetail(out.RecordErr, err.Error())
+			}
+		}
+	}
 }
 
 // RemoveOptions is one `gig events rm` run.

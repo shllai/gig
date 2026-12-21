@@ -356,7 +356,7 @@ func TestHooksInstallAdoptAndCodexOwnershipTransfer(t *testing.T) {
 	if len(gigCommands(nestedEntries(t, codexHooks(f.home)), "hexokit")) != 0 {
 		t.Error("codex still has gig-events:hexokit after adopt")
 	}
-	if kimiBody := readFile(t, filepath.Join(f.home, ".kimi", "config.toml")); strings.Contains(kimiBody, "gig-events:hexokit") {
+	if kimiBody := readFile(t, filepath.Join(f.home, ".kimi-code", "config.toml")); strings.Contains(kimiBody, "gig-events:hexokit") {
 		t.Errorf("uninstalled kimi still has gig-events:hexokit after full adopt:\n%s", kimiBody)
 	}
 	if !strings.Contains(readFile(t, codexConfig(f.home)), "codex_hooks = true") {
