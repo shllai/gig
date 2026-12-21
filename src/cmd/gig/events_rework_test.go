@@ -87,8 +87,8 @@ func TestEventsClaude_ExtraHandlerFieldIsStale(t *testing.T) {
 		t.Errorf("an extra handler field must be stale, exit = %d", r.exit)
 	}
 	if d := runEnv(t, o, "doctor", "--json"); true {
-		if status, _, ok := eventsDoctorCheck(t, d, "events:claude"); !ok || status != "warn" {
-			t.Errorf("events:claude = %q (present %v), want warn", status, ok)
+		if status, _, ok := eventsDoctorCheck(t, d, "hooks:claude"); !ok || status != "warn" {
+			t.Errorf("hooks:claude = %q (present %v), want warn", status, ok)
 		}
 	}
 	r := runEnv(t, o, installArgs("--cli", "claude", "--json")...)

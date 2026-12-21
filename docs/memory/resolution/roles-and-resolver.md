@@ -155,7 +155,7 @@ gig SHALL NOT check that the chat exists: resolution never touches chat stores (
 - **THEN** the start command is claude's, ends in `--resume <id>`, and uses claude's worker model
 
 ### Requirement: Config root
-The config root SHALL be `$HOME/.config/gig`. `$XDG_CONFIG_HOME` is never read and `os.UserConfigDir` is never called (toolkit config-home standard). An unset or empty `$HOME` makes every command that needs the root exit 1 with `gig: $HOME is not set; cannot locate config (~/.config/gig)`. Under the root `clis/`, `presets/`, `roles.d/`, `hooks.d/` and `config.yaml` are read (`hooks.d/` only by lookups and the `gig hook` commands); a repo's `gig.yaml` is read from the working directory upward.
+The config root SHALL be `$HOME/.config/gig`. `$XDG_CONFIG_HOME` is never read and `os.UserConfigDir` is never called (toolkit config-home standard). An unset or empty `$HOME` makes every command that needs the root exit 1 with `gig: $HOME is not set; cannot locate config (~/.config/gig)`. Under the root `clis/`, `presets/`, `roles.d/`, `context.d/` (with fallback to legacy `hooks.d/`), `events.d/`, `mcp.d/` and `config.yaml` are read (`context.d/` and `hooks.d/` only by lookups, `gig doctor` and the `gig context` / `gig hook` commands); a repo's `gig.yaml` is read from the working directory upward.
 
 #### Scenario: XDG ignored
 - **GIVEN** `$HOME=/tmp/h`, `$XDG_CONFIG_HOME=/tmp/x` and a valid `/tmp/x/gig/clis/zzz.yaml`

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 	"testing"
@@ -458,4 +459,36 @@ func TestEventsLs(t *testing.T) {
 		t.Errorf("named kimi row = %v", one)
 	}
 	_ = f
+}
+
+func TestHooksCommand_PrimaryAndHiddenEventsAlias(t *testing.T) {
+	help := run(t, "--help")
+	if help.exit != 0 {
+		t.Fatalf("--help exit %d", help.exit)
+	}
+	if !regexp.MustCompile(`(?m)^  hooks\b`).MatchString(help.stdout) {
+		t.Errorf("gig --help missing visible `hooks` command:\n%s", help.stdout)
+	}
+	if regexp.MustCompile(`(?m)^  events\b`).MatchString(help.stdout) {
+		t.Errorf("gig --help must hide `events` alias:\n%s", help.stdout)
+	}
+
+	_, o := eventsRig(t, "claude")
+	// Install via legacy `gig events install`, inspect via primary `gig hooks status` & `ls`, remove via `gig hooks rm`.
+	if r := runEnv(t, o, "events", "install", "--by", "hexokit", "--cli", "claude", "--", "claude", "agent", "hook", "{cli}", "{moment}"); r.exit != 0 {
+		t.Fatalf("events install: exit %d, stderr %q", r.exit, r.stderr)
+	}
+	hooksStatus := runEnv(t, o, "hooks", "status", "--json")
+	eventsStatus := runEnv(t, o, "events", "status", "--json")
+	if hooksStatus.exit != 0 || eventsStatus.exit != 0 || hooksStatus.stdout != eventsStatus.stdout {
+		t.Fatalf("status mismatch:\nhooks (exit %d): %s\nevents (exit %d): %s", hooksStatus.exit, hooksStatus.stdout, eventsStatus.exit, eventsStatus.stdout)
+	}
+	hooksLs := runEnv(t, o, "hooks", "ls", "--json")
+	eventsLs := runEnv(t, o, "events", "ls", "--json")
+	if hooksLs.exit != 0 || eventsLs.exit != 0 || hooksLs.stdout != eventsLs.stdout {
+		t.Fatalf("ls mismatch:\nhooks (exit %d): %s\nevents (exit %d): %s", hooksLs.exit, hooksLs.stdout, eventsLs.exit, eventsLs.stdout)
+	}
+	if r := runEnv(t, o, "hooks", "rm", "--by", "hexokit"); r.exit != 0 {
+		t.Fatalf("hooks rm: exit %d, stderr %q", r.exit, r.stderr)
+	}
 }

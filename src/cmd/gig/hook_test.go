@@ -75,6 +75,10 @@ func (h *hookFixture) recorded(file string) string {
 }
 
 func hookFilePath(home, name string) string {
+	return filepath.Join(home, ".config", "gig", "context.d", name+".yaml")
+}
+
+func legacyHookFilePath(home, name string) string {
 	return filepath.Join(home, ".config", "gig", "hooks.d", name+".yaml")
 }
 
@@ -643,8 +647,8 @@ func TestHookAdd_UsageErrors(t *testing.T) {
 		if r.exit != 2 || r.stdout != "" || r.stderr == "" {
 			t.Errorf("gig %v: exit %d, stdout %q, stderr %q; want exit 2, stderr only", args, r.exit, r.stdout, r.stderr)
 		}
-		if exists(filepath.Join(home, ".config", "gig", "hooks.d")) {
-			t.Errorf("gig %v wrote hooks.d", args)
+		if exists(filepath.Join(home, ".config", "gig", "context.d")) || exists(filepath.Join(home, ".config", "gig", "hooks.d")) {
+			t.Errorf("gig %v wrote context.d or hooks.d", args)
 		}
 	}
 	// --json before the terminator: the error envelope.
@@ -690,5 +694,101 @@ func TestHook_NoHome(t *testing.T) {
 	r := runEnv(t, opts{noHome: true}, "hook", "ls")
 	if r.exit != 1 || !strings.Contains(r.stderr, "$HOME") {
 		t.Errorf("exit %d, stderr %q", r.exit, r.stderr)
+	}
+}
+
+func TestContextCommand_AddLsRm(t *testing.T) {
+	home := t.TempDir()
+	o := opts{home: home}
+	r := runEnv(t, o, "context", "add", "hexokit", "--", "xk", "gig-context")
+	path := hookFilePath(home, "hexokit")
+	if r.exit != 0 || r.stderr != "" || !strings.Contains(r.stdout, path) {
+		t.Fatalf("context add: exit %d, stdout %q, stderr %q", r.exit, r.stdout, r.stderr)
+	}
+	if !exists(path) {
+		t.Fatalf("expected %s to exist", path)
+	}
+
+	r = runEnv(t, o, "context", "ls", "--json")
+	if r.exit != 0 {
+		t.Fatalf("context ls --json: exit %d, stderr %q", r.exit, r.stderr)
+	}
+	var env roleEnvelope
+	if err := json.Unmarshal([]byte(r.stdout), &env); err != nil {
+		t.Fatal(err)
+	}
+	var list []hookEntry
+	if err := json.Unmarshal(env.Result, &list); err != nil {
+		t.Fatal(err)
+	}
+	want := []hookEntry{{"hexokit", []string{"xk", "gig-context"}, path}}
+	if !reflect.DeepEqual(list, want) {
+		t.Errorf("context ls = %+v, want %+v", list, want)
+	}
+
+	r = runEnv(t, o, "context", "rm", "hexokit")
+	if r.exit != 0 || exists(path) {
+		t.Fatalf("context rm: exit %d, stderr %q, still exists=%v", r.exit, r.stderr, exists(path))
+	}
+}
+
+func TestContextCommand_LegacyFallbackAndMigration(t *testing.T) {
+	h := newHookFixture(t)
+	script := h.script("legacy", `printf '{"preset":"codex","source":"from legacy"}\n'`)
+	legacyPath := writeFile(t, legacyHookFilePath(h.home, "legacy"), "argv: ["+script+"]\n")
+
+	// Loaded by `gig context ls`, `gig hook ls`, and `gig who`.
+	for _, cmd := range []string{"context", "hook"} {
+		r := runEnv(t, h.opts(), cmd, "ls", "--json")
+		if r.exit != 0 {
+			t.Fatalf("%s ls: exit %d, stderr %q", cmd, r.exit, r.stderr)
+		}
+		var env roleEnvelope
+		if err := json.Unmarshal([]byte(r.stdout), &env); err != nil {
+			t.Fatal(err)
+		}
+		var list []hookEntry
+		if err := json.Unmarshal(env.Result, &list); err != nil {
+			t.Fatal(err)
+		}
+		if len(list) != 1 || list[0].Name != "legacy" || list[0].Path != legacyPath {
+			t.Errorf("%s ls = %+v, want legacy at %s", cmd, list, legacyPath)
+		}
+	}
+	whoEnv, _ := h.who()
+	if whoEnv.Result.Preset != "codex" {
+		t.Errorf("gig who with legacy hooks.d file: preset = %q, want codex", whoEnv.Result.Preset)
+	}
+
+	// Re-adding migrates to context.d/ and deletes legacy hooks.d/ copy.
+	r := runEnv(t, h.opts(), "context", "add", "legacy", "--", script, "--migrated")
+	if r.exit != 0 {
+		t.Fatalf("context add migrate: exit %d, stderr %q", r.exit, r.stderr)
+	}
+	if exists(legacyPath) {
+		t.Errorf("legacy %s still exists after gig context add", legacyPath)
+	}
+	ctxPath := hookFilePath(h.home, "legacy")
+	if !exists(ctxPath) {
+		t.Errorf("migrated %s does not exist", ctxPath)
+	}
+
+	// Removing a hook present only in legacy hooks.d/ succeeds.
+	legacyOnly := writeFile(t, legacyHookFilePath(h.home, "oldonly"), "argv: [/bin/true]\n")
+	if r := runEnv(t, h.opts(), "context", "rm", "oldonly"); r.exit != 0 || exists(legacyOnly) {
+		t.Fatalf("context rm legacy-only: exit %d, stderr %q, still exists=%v", r.exit, r.stderr, exists(legacyOnly))
+	}
+}
+
+func TestContextCommand_HiddenHookAlias(t *testing.T) {
+	help := run(t, "--help")
+	if help.exit != 0 {
+		t.Fatalf("--help exit %d", help.exit)
+	}
+	if !regexp.MustCompile(`(?m)^  context\b`).MatchString(help.stdout) {
+		t.Errorf("gig --help missing visible `context` command:\n%s", help.stdout)
+	}
+	if regexp.MustCompile(`(?m)^  hook\b`).MatchString(help.stdout) {
+		t.Errorf("gig --help must hide `hook` alias:\n%s", help.stdout)
 	}
 }

@@ -251,7 +251,7 @@ func TestRoleAdd_RefusesShippedRole(t *testing.T) {
 }
 
 func TestRoleAdd_RefusesCommandNames(t *testing.T) {
-	for _, name := range []string{"run", "doctor", "help-dump", "help", "completion", "__complete", "__completeNoDesc"} {
+	for _, name := range []string{"run", "doctor", "context", "hook", "hooks", "events", "help-dump", "help", "completion", "__complete", "__completeNoDesc"} {
 		t.Run(name, func(t *testing.T) {
 			o := opts{home: t.TempDir(), env: []string{"PATH=" + t.TempDir()}}
 			args := []string{"role", "add", name, "--by", "t"}

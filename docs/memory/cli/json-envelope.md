@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Schema-1 JSON success and error envelopes plus gig run --stream NDJSON events for role decisions, rosters, CLI definitions and install/upgrade, auth status, local quota, chat path/stats/export/import, switch --prepare, skill directories, lifecycle events, MCP server configs, doctor checks, models, presets, hooks, roles and aliases. Covers export bundles, cached models, built-in marks and write refusals."
+description: "Schema-1 JSON success and error envelopes plus gig run --stream NDJSON events for role decisions, rosters, CLI definitions and install/upgrade, auth status, local quota, chat path/stats/export/import, switch --prepare, skill directories, lifecycle hooks (gig hooks / gig events), MCP server configs, doctor checks, models, presets, context providers (gig context / gig hook), roles and aliases. Covers export bundles, cached models, built-in marks and write refusals."
 ---
 # JSON Envelope
 
@@ -13,7 +13,7 @@ Gig's `--json` responses are indented schema-1 objects on stdout, built by `src/
 ## Requirements
 
 ### Requirement: Success envelope
-A success envelope SHALL contain `schema: 1`, `result` and `warnings`. The `warnings` array contains strings and is `[]` when empty. Warnings in that array also go to stderr as `warning: <text>`. Doctor reports warning checks in `result.checks` and sets `warnings` to `[]`. A single-role `gig who` response has a top-level `sources` array. `gig who --all`, `gig clis`, `gig clis show`, `gig clis install`, `gig clis upgrade`, `gig auth status`, `gig quota`, `gig chat`, `gig switch --prepare`, `gig skills dirs`, `gig events`, `gig mcp`, `gig doctor`, `gig models` and every `gig preset`, `gig hook`, `gig role` and `gig alias` subcommand omit top-level `sources`.
+A success envelope SHALL contain `schema: 1`, `result` and `warnings`. The `warnings` array contains strings and is `[]` when empty. Warnings in that array also go to stderr as `warning: <text>`. Doctor reports warning checks in `result.checks` and sets `warnings` to `[]`. A single-role `gig who` response has a top-level `sources` array. `gig who --all`, `gig clis`, `gig clis show`, `gig clis install`, `gig clis upgrade`, `gig auth status`, `gig quota`, `gig chat`, `gig switch --prepare`, `gig skills dirs`, `gig hooks` (alias `gig events`), `gig mcp`, `gig doctor`, `gig models` and every `gig preset`, `gig context` (alias `gig hook`), `gig role` and `gig alias` subcommand omit top-level `sources`.
 
 ### Requirement: `gig who` single-role result
 `result` SHALL carry `role`, `registered`, `preset`, `cli`, `model`, `effort`, `command`, `env`, `can` and `skill_prefix`, plus `approval`, `start_prompt` and `chat` when set.
@@ -206,13 +206,13 @@ Both arrays are always present. An explicitly empty CLI argument is an unknown-C
 - `prompt` is `null` in `native`/`canonical` modes and the handoff instruction string in `prompt` mode.
 - `transcript_path` is `<bundle>/transcript.jsonl` and `summary_path` is `<bundle>/summary.md` or `null`.
 
-### Requirement: `gig events` results
-Every `gig events` subcommand with `--json` prints a schema-1 envelope with `result` and no `sources`; skipped definition and malformed-record warnings are in `warnings`.
+### Requirement: `gig hooks` (alias `gig events`) results
+Every `gig hooks` (and `gig events`) subcommand with `--json` prints a schema-1 envelope with `result` and no `sources`; skipped definition and malformed-record warnings are in `warnings`.
 
 - `ls`: an array of rows `{cli, installed, installer, path, disable_env?, found, moments, tools, note, detail?}`. `installer` is `null` for a CLI without `events`; `moments` is in vocabulary order and `tools` is sorted, both `[]` when empty; `detail` appears for a `..` path, a read problem or a shared config path.
 - `install`: `{by, argv, dry_run, record, record_error?, clis}`. Each `clis` entry is `{cli, path?, action, entries?, removed?, note?, reason?, error?}`; `action` is `written`, `unchanged`, `would-write`, `skipped` or `failed`. An `entries` element is `{moment, event, matcher?, command}`.
 - `rm`: `{by, dry_run, record, record_removed, record_error?, clis}`; each `clis` entry is `{cli, path?, action, removed?}`, `action` one of `removed`, `absent`, `would-remove`, `failed`.
-- `status`: an array of rows `{cli, tool, path?, present, current, runnable, detail}`. `runnable` is `true`, `false` or `null` (no `events.d` record); `detail` is always present. A row with a config-wide parse error carries tool `*` (or empty). `gig doctor`'s `events:<cli>` rows are computed from the same rows.
+- `status`: an array of rows `{cli, tool, path?, present, current, runnable, detail}`. `runnable` is `true`, `false` or `null` (no `events.d` record); `detail` is always present. A row with a config-wide parse error carries tool `*` (or empty). `gig doctor`'s `hooks:<cli>` rows are computed from the same rows.
 
 Text mode renders `ls` as `CLI INSTALLER PATH MOMENTS TOOLS DETAIL` and `status` as `CLI TOOL STATE PATH DETAIL`; neither prints a config file's content.
 
@@ -227,7 +227,7 @@ Every `gig mcp` subcommand with `--json` prints a schema-1 envelope with `result
 ### Requirement: `gig doctor` result
 `gig doctor --json` SHALL print one schema-1 success envelope with `warnings: []` and the following `result`.
 
-- `checks` is an array of `{name, status, detail}` in report order. Each `status` is `ok`, `warn` or `fail`, and `detail` is a string. Check identifiers and their order are defined in [commands](/cli/commands.md#checks). A missing `cli:<name>` detail appends `; run gig clis install <cli>` when install methods are declared. A `version:<cli>` detail carries `<installed> (verified <verified>)` (appending `; run gig clis upgrade <cli>` when `installed < verified` and upgrade methods are declared) or `<installed>, newer than the verified <verified>`; an unreadable read carries `could not read a version from "<argv>": <reason>`, where the reason can be a timeout, an exit status or `output exceeded 64 KiB before a complete version line`. An `events:<cli>` detail lists each tool's `current` state, or names a stale/dangling tool and appends `; run gig events status`. A `mcp:<cli>` detail lists `<tool>/<server> current` or names stale/dangling entries and appends `; run gig mcp status`. An `auth:<cli>` row has `status: "ok"` with `detail: "ready (<method>)"` when ready or `status: "warn"` (never `"fail"`) with `detail: "not signed in; run <login>"` (or `"not signed in"` when `login` is unset) when unauthenticated.
+- `checks` is an array of `{name, status, detail}` in report order. Each `status` is `ok`, `warn` or `fail`, and `detail` is a string. Check identifiers and their order are defined in [commands](/cli/commands.md#checks). A missing `cli:<name>` detail appends `; run gig clis install <cli>` when install methods are declared. A `version:<cli>` detail carries `<installed> (verified <verified>)` (appending `; run gig clis upgrade <cli>` when `installed < verified` and upgrade methods are declared) or `<installed>, newer than the verified <verified>`; an unreadable read carries `could not read a version from "<argv>": <reason>`, where the reason can be a timeout, an exit status or `output exceeded 64 KiB before a complete version line`. A `hooks:<cli>` detail lists each tool's `current` state, or names a stale/dangling tool and appends `; run gig hooks status`. A `mcp:<cli>` detail lists `<tool>/<server> current` or names stale/dangling entries and appends `; run gig mcp status`. An `auth:<cli>` row has `status: "ok"` with `detail: "ready (<method>)"` when ready or `status: "warn"` (never `"fail"`) with `detail: "not signed in; run <login>"` (or `"not signed in"` when `login` is unset) when unauthenticated. File checks include `files:context.d` unconditionally and conditional `warn` `files:hooks.d` rows only when legacy `hooks.d/` entries, warnings, or directory errors exist.
 - `here` is `{role, preset, sources}` with `role: "session"` and the selected preset's name. The key is always present. Its value is `null` when `$HOME` is unset or empty or the working directory cannot be read.
 - Each `here.sources` entry is `{source, name?, outcome, used}`. `source` is `hook`, `config`, `repo` or `built-in`, in the lookup order of the human report. The `name` key appears only for hooks and contains the hook name. Hook source text is used in the human label. `outcome` is the human outcome string, and `used` is always present as a boolean with exactly one `true` in the array.
 
@@ -276,12 +276,12 @@ The preset document is `{name, source, path?, default, description, extends?, ro
 
 The document resolves roles in `gig role ls` order. A resolution failure omits that role from both maps and adds a warning naming the role. Each map is `{}` when no role resolves. Warnings list CLI, preset and registry load diagnostics followed by role diagnostics, with duplicate strings emitted once. For a stored or checked preset the document and its preset warnings describe the resulting or previewed namespace, including the effects of any rename.
 
-### Requirement: `gig hook` and `gig role` results
-Every `gig hook` and `gig role` subcommand with `--json` prints a schema-1 envelope with `result` and no `sources`; load warnings (skipped files) are in `warnings`:
+### Requirement: `gig context` (alias `gig hook`) and `gig role` results
+Every `gig context` (`gig hook`) and `gig role` subcommand with `--json` prints a schema-1 envelope with `result` and no `sources`; load warnings (skipped files) are in `warnings`:
 
-- `hook ls`: an array of `{name, argv, path}` in name order, `[]` when none.
-- `hook add`: `{name, argv, path}`.
-- `hook rm`: `{name, removed: true}`.
+- `context ls` (`hook ls`): an array of `{name, argv, path}` in name order, `[]` when none (`path` points to `context.d/<name>.yaml` or legacy `hooks.d/<name>.yaml`).
+- `context add` (`hook add`): `{name, argv, path}` (`path` under `context.d/`).
+- `context rm` (`hook rm`): `{name, removed: true}`.
 - `role ls`: an array of `{name, source: "shipped"|"registered", by: [<tool>…], about}`, shipped roles first; a shipped role has `by: ["gig"]`.
 - `role add`: the role's `ls` entry after the write.
 - `role rm`: `{name, by: "<tool>", removed: true}`; the warning that user presets still assign the role is in `warnings`.

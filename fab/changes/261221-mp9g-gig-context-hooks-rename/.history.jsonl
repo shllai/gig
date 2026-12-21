@@ -1,0 +1,22 @@
+{"action":"enter","driver":"fab-new","event":"stage-transition","stage":"intake","ts":"2026-12-21T02:03:42Z"}
+{"args":"Execute step R1 (Rename gig hook -\u003e gig context (context.d/ + legacy hooks.d/ fallback) and gig events -\u003e gig hooks (with hidden aliases + Constitution XI patch 1.10.0 -\u003e 1.10.1)) of the plan at /home/ubuntu/code/shllai/gig/fab/plans/sahil/26-12-20-gig-hooks-relay.md.","cmd":"fab-new","event":"command","ts":"2026-12-21T02:03:42Z"}
+{"delta":"+0.0","event":"confidence","score":5,"trigger":"calc-score","ts":"2026-12-21T02:05:25Z"}
+{"delta":"+0.0","event":"confidence","score":5,"trigger":"calc-score","ts":"2026-12-21T02:05:56Z"}
+{"action":"exit","duration_s":134,"event":"stage-transition","stage":"intake","state":"ready","ts":"2026-12-21T02:05:56Z"}
+{"cmd":"fab-fff","event":"command","ts":"2026-12-21T02:10:22Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"apply","ts":"2026-12-21T02:10:47Z"}
+{"action":"done","event":"task","task":"T001","ts":"2026-12-21T02:12:25Z"}
+{"action":"done","event":"task","task":"T002","ts":"2026-12-21T02:15:20Z"}
+{"action":"done","event":"task","task":"T003","ts":"2026-12-21T02:17:35Z"}
+{"action":"done","event":"task","task":"T004","ts":"2026-12-21T02:22:14Z"}
+{"action":"done","event":"task","task":"T005","ts":"2026-12-21T02:25:42Z"}
+{"action":"exit","driver":"fab-fff","duration_s":895,"event":"stage-transition","stage":"apply","state":"done","ts":"2026-12-21T02:25:42Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"review","ts":"2026-12-21T02:25:42Z"}
+{"action":"start","cli":"pi","effort":"high","event":"dispatch","kind":"fresh","model":"google-vertex/gemini-4-neon","run":"42b28364","rung":"pane","stage":"review","ts":"2026-12-21T02:26:59Z"}
+{"action":"end","cli":"pi","duration_s":338,"effort":"high","event":"dispatch","kind":"fresh","model":"google-vertex/gemini-4-neon","run":"42b28364","rung":"pane","stage":"review","state":"done","ts":"2026-12-21T02:32:37Z"}
+{"action":"exit","driver":"fab-fff","duration_s":431,"event":"stage-transition","stage":"review","state":"done","ts":"2026-12-21T02:32:53Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"hydrate","ts":"2026-12-21T02:32:53Z"}
+{"event":"review","result":"passed","ts":"2026-12-21T02:32:53Z"}
+{"action":"exit","driver":"fab-fff","duration_s":169,"event":"stage-transition","stage":"hydrate","state":"done","ts":"2026-12-21T02:35:42Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"ship","ts":"2026-12-21T02:35:42Z"}
+{"action":"exit","driver":"git-pr","duration_s":53,"event":"stage-transition","stage":"ship","state":"done","ts":"2026-12-21T02:36:35Z"}

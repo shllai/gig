@@ -40,12 +40,12 @@ func TestDoctor_EventsRowOK(t *testing.T) {
 	if r.exit != 0 {
 		t.Fatalf("doctor exit = %d: %s", r.exit, r.stderr)
 	}
-	status, detail, ok := eventsDoctorCheck(t, r, "events:claude")
+	status, detail, ok := eventsDoctorCheck(t, r, "hooks:claude")
 	if !ok {
-		t.Fatal("doctor lacks events:claude")
+		t.Fatal("doctor lacks hooks:claude")
 	}
 	if status != "ok" || !strings.Contains(detail, "hexokit current") {
-		t.Errorf("events:claude = %s %q, want ok and hexokit current", status, detail)
+		t.Errorf("hooks:claude = %s %q, want ok and hexokit current", status, detail)
 	}
 	_ = f
 }
@@ -64,11 +64,11 @@ func TestDoctor_EventsRowWarnsAndNeverFails(t *testing.T) {
 	if r.exit != 0 {
 		t.Fatalf("doctor must exit 0 on a stale events row, got %d", r.exit)
 	}
-	status, detail, ok := eventsDoctorCheck(t, r, "events:claude")
+	status, detail, ok := eventsDoctorCheck(t, r, "hooks:claude")
 	if !ok || status != "warn" {
-		t.Fatalf("events:claude = %s %q (present %v), want warn", status, detail, ok)
+		t.Fatalf("hooks:claude = %s %q (present %v), want warn", status, detail, ok)
 	}
-	if !strings.Contains(detail, "hexokit") || !strings.Contains(detail, "gig events status") {
+	if !strings.Contains(detail, "hexokit") || !strings.Contains(detail, "gig hooks status") {
 		t.Errorf("warn detail = %q, want the tool and the status hint", detail)
 	}
 }
@@ -76,8 +76,8 @@ func TestDoctor_EventsRowWarnsAndNeverFails(t *testing.T) {
 func TestDoctor_NoEventsRowWithoutEntries(t *testing.T) {
 	_, o := eventsRig(t, "claude")
 	r := runEnv(t, o, "doctor", "--json")
-	if _, _, ok := eventsDoctorCheck(t, r, "events:claude"); ok {
-		t.Error("doctor must not add an events row for an installed CLI with no marked entries")
+	if _, _, ok := eventsDoctorCheck(t, r, "hooks:claude"); ok {
+		t.Error("doctor must not add a hooks row for an installed CLI with no marked entries")
 	}
 }
 
@@ -89,7 +89,8 @@ func TestEvents_HelpDump(t *testing.T) {
 	var doc struct {
 		Root struct {
 			Commands []struct {
-				Name     string `json:"name"`
+				Name     string   `json:"name"`
+				Aliases  []string `json:"aliases"`
 				Commands []struct {
 					Name string `json:"name"`
 				} `json:"commands"`
@@ -99,9 +100,17 @@ func TestEvents_HelpDump(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
 		t.Fatal(err)
 	}
+	foundHooks := false
 	for _, cmd := range doc.Root.Commands {
-		if cmd.Name != "events" {
+		if cmd.Name == "events" {
+			t.Error("help-dump must not list `events` as a separate top-level command")
+		}
+		if cmd.Name != "hooks" {
 			continue
+		}
+		foundHooks = true
+		if len(cmd.Aliases) != 1 || cmd.Aliases[0] != "events" {
+			t.Errorf("help-dump hooks aliases = %v, want [events]", cmd.Aliases)
 		}
 		have := map[string]bool{}
 		for _, sub := range cmd.Commands {
@@ -109,10 +118,11 @@ func TestEvents_HelpDump(t *testing.T) {
 		}
 		for _, want := range []string{"ls", "install", "rm", "status"} {
 			if !have[want] {
-				t.Errorf("help-dump events lacks %q", want)
+				t.Errorf("help-dump hooks lacks %q", want)
 			}
 		}
-		return
 	}
-	t.Error("help-dump tree lacks events")
+	if !foundHooks {
+		t.Error("help-dump tree lacks hooks")
+	}
 }

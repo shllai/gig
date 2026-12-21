@@ -12,51 +12,56 @@ import (
 	"github.com/sahil87/gig/internal/roles"
 )
 
-func hookCmd() *cobra.Command {
+func contextCmd() *cobra.Command {
 	var unused bool
 	cmd := &cobra.Command{
-		Use:   "hook",
-		Short: "List, add and remove the context hooks that name a preset",
-		Long: `List, add and remove context hooks. A hook is a command a tool registers that
-gig runs on every lookup without --preset (gig who, start and run) to ask which
-preset applies here. It is how a caller such as hexokit says "this tab uses
-preset X" without gig knowing anything about the caller.
+		Use:     "context",
+		Aliases: []string{"hook"},
+		Short:   "List, add and remove the context providers that name a preset",
+		Long: `List, add and remove context providers (also reachable via the legacy alias
+"gig hook"). A context provider is a command a tool registers that gig runs on
+every lookup without --preset (gig who, start and run) to ask which preset
+applies here. It is how a caller such as hexokit says "this tab uses preset X"
+without gig knowing anything about the caller.
 
-A hook lives in ~/.config/gig/hooks.d/<name>.yaml as argv: [command, args...].
-gig runs it directly (no shell, found on PATH) in the current directory with
-your environment, and writes {"role": "<role>", "cwd": "<directory>"} and a
-newline on its stdin. The hook prints one JSON object on stdout:
+A provider lives in ~/.config/gig/context.d/<name>.yaml as
+argv: [command, args...] (legacy ~/.config/gig/hooks.d/<name>.yaml files are
+also read as a fallback). gig runs it directly (no shell, found on PATH) in the
+current directory with your environment, and writes
+{"role": "<role>", "cwd": "<directory>"} and a newline on its stdin. The
+provider prints one JSON object on stdout:
 {"preset": "<name>", "source": "<one line for gig who>"}; printing nothing, or
-no preset, means it has nothing to say. A hook that fails, prints something
+no preset, means it has nothing to say. A provider that fails, prints something
 else, names a preset that is not defined or takes longer than 300 ms is skipped
-with a warning. Hooks run in name order and the first usable answer wins.
+with a warning. Providers run in name order and the first usable answer wins.
 
 Exit codes: 0 success, 1 not found, 2 usage error.`,
-		Example: `  gig hook ls
-  gig hook add hexokit -- xk gig-context
-  gig hook rm hexokit`,
+		Example: `  gig context ls
+  gig context add hexokit -- xk gig-context
+  gig context rm hexokit`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 	}
-	// Hidden: lets `gig hook bogus --json` report the unknown command instead
+	// Hidden: lets `gig context bogus --json` report the unknown command instead
 	// of an unknown flag.
 	cmd.Flags().BoolVar(&unused, "json", false, "")
 	_ = cmd.Flags().MarkHidden("json")
-	cmd.AddCommand(hookLsCmd(), hookAddCmd(), hookRmCmd())
+	cmd.AddCommand(contextLsCmd(), contextAddCmd(), contextRmCmd())
 	return cmd
 }
 
-func hookLsCmd() *cobra.Command {
+func contextLsCmd() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "ls",
-		Short: "List the registered hooks in the order they run",
-		Long: `List the registered hooks in name order, which is the order they run, with the
-command each one starts. A file that cannot be read is skipped with a warning.
+		Short: "List the registered context providers in the order they run",
+		Long: `List the registered context providers in name order, which is the order they
+run, with the command each one starts. A file that cannot be read is skipped
+with a warning.
 
 Exit codes: 0 success, 1 no $HOME, 2 usage error.`,
-		Example: `  gig hook ls
-  gig hook ls --json`,
+		Example: `  gig context ls
+  gig context ls --json`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			root, err := config.Root()
@@ -80,7 +85,7 @@ Exit codes: 0 success, 1 no $HOME, 2 usage error.`,
 func hookAddArgs(cmd *cobra.Command, args []string) (string, []string, error) {
 	dash := cmd.ArgsLenAtDash()
 	if dash < 0 {
-		return "", nil, envelope.Usage("give the hook's command after --, e.g. gig hook add <name> -- <command> [args...]")
+		return "", nil, envelope.Usage("give the hook's command after --, e.g. gig context add <name> -- <command> [args...]")
 	}
 	if dash != 1 {
 		return "", nil, envelope.Usage("accepts 1 arg(s) before --, received %d", dash)
@@ -95,22 +100,25 @@ func hookAddArgs(cmd *cobra.Command, args []string) (string, []string, error) {
 	return name, argv, nil
 }
 
-func hookAddCmd() *cobra.Command {
+func contextAddCmd() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "add <name> -- <command> [args...]",
-		Short: "Register a hook, replacing one of the same name",
-		Long: `Register a hook: write ~/.config/gig/hooks.d/<name>.yaml, replacing a hook of
-the same name. Everything after -- is the command and its arguments, stored as
-given (flags after -- are the hook's, not gig's). gig does not check that the
-command exists: a missing one is a warning when a lookup tries to run it.
+		Short: "Register a context provider, replacing one of the same name",
+		Long: `Register a context provider: write ~/.config/gig/context.d/<name>.yaml,
+replacing a provider of the same name (and removing any legacy
+~/.config/gig/hooks.d/<name>.yaml duplicate). Everything after -- is the
+command and its arguments, stored as given (flags after -- are the provider's,
+not gig's). gig does not check that the command exists: a missing one is a
+warning when a lookup tries to run it.
 
-A hook may print {"builtin": true, "source": "…"} to name the built-in preset.
+A provider may print {"builtin": true, "source": "…"} to name the built-in
+preset.
 
 Exit codes: 0 success, 1 no $HOME, 2 usage error (no name, no command after
 --, an invalid name).`,
-		Example: `  gig hook add hexokit -- xk gig-context
-  gig hook add mine -- /path/to/script --verbose --json`,
+		Example: `  gig context add hexokit -- xk gig-context
+  gig context add mine -- /path/to/script --verbose --json`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name, argv, err := hookAddArgs(cmd, args)
@@ -132,22 +140,23 @@ Exit codes: 0 success, 1 no $HOME, 2 usage error (no name, no command after
 	return cmd
 }
 
-// hookRemoved is the `result` of `gig hook rm`.
+// hookRemoved is the `result` of `gig context rm`.
 type hookRemoved struct {
 	Name    string `json:"name"`
 	Removed bool   `json:"removed"`
 }
 
-func hookRmCmd() *cobra.Command {
+func contextRmCmd() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use:   "rm <name>",
-		Short: "Remove a hook",
-		Long: `Remove a hook: delete ~/.config/gig/hooks.d/<name>.yaml.
+		Short: "Remove a context provider",
+		Long: `Remove a context provider: delete ~/.config/gig/context.d/<name>.yaml (and
+any legacy ~/.config/gig/hooks.d/<name>.yaml).
 
 Exit codes: 0 success, 1 no such hook or no $HOME, 2 usage error.`,
-		Example: `  gig hook rm hexokit
-  gig hook rm hexokit --json`,
+		Example: `  gig context rm hexokit
+  gig context rm hexokit --json`,
 		Args:              usageArgs(cobra.ExactArgs(1)),
 		ValidArgsFunction: firstArgCompletion(completeHooks),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -61,11 +61,11 @@ question the same way. This build can answer the question (who), start the
 agent for a role (start) or run it headless on a prompt (run), list the agent
 CLIs it knows (clis), authentication readiness (auth), local quota (quota),
 the models each offers (models) and where each loads
-skills from (skills), manage lifecycle hooks (events) and MCP configs (mcp),
+skills from (skills), manage lifecycle hooks (hooks) and MCP configs (mcp),
 keep the presets
 that assign them to roles (preset), let a tool register the roles it uses
 (role), keep the words that expand in the root shorthand (alias) and the
-context hooks that name a preset for where you are (hook).`,
+context providers that name a preset for where you are (context).`,
 		Example: `  gig
   gig review
   gig review --cli codex -- --resume
@@ -92,13 +92,13 @@ context hooks that name a preset for where you are (hook).`,
 		chatCmd(),
 		doctorCmd(),
 		skillsCmd(),
-		eventsCmd(),
+		hooksCmd(),
 		mcpCmd(),
 		modelsCmd(),
 		presetCmd(),
 		roleCmd(),
 		aliasCmd(),
-		hookCmd(),
+		contextCmd(),
 		updateCmd(),
 		skillCmd(),
 		helpDumpCmd(),

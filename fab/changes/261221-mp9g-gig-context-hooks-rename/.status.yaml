@@ -1,0 +1,58 @@
+id: mp9g
+name: 261221-mp9g-gig-context-hooks-rename
+created: 2026-12-21T02:03:42Z
+created_by: sahil-noon
+change_type: feat
+issues: []
+progress:
+    intake: done
+    apply: done
+    review: done
+    hydrate: done
+    ship: done
+    review-pr: pending
+plan:
+    generated: true
+    task_count: 5
+    acceptance_count: 17
+    acceptance_completed: 17
+confidence:
+    certain: 5
+    confident: 1
+    tentative: 0
+    unresolved: 0
+    score: 5.0
+    fuzzy: true
+    dimensions:
+        signal: 93.3
+        reversibility: 91.7
+        competence: 92.5
+        disambiguation: 90.0
+stage_metrics:
+    intake: {started_at: "2026-12-21T02:03:42Z", driver: fab-new, iterations: 1, completed_at: "2026-12-21T02:10:47Z", first_started_at: "2026-12-21T02:03:42Z", active_s: 134}
+    apply: {started_at: "2026-12-21T02:10:47Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T02:25:42Z", first_started_at: "2026-12-21T02:10:47Z", active_s: 895}
+    review: {started_at: "2026-12-21T02:25:42Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T02:32:53Z", first_started_at: "2026-12-21T02:25:42Z", active_s: 431}
+    hydrate: {started_at: "2026-12-21T02:32:53Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T02:35:42Z", first_started_at: "2026-12-21T02:32:53Z", active_s: 169}
+    ship: {started_at: "2026-12-21T02:35:42Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T02:36:35Z", first_started_at: "2026-12-21T02:35:42Z", active_s: 53}
+prs:
+    - https://github.com/shllai/gig/pull/78
+change_type_source: explicit
+base_branch: main
+true_impact:
+    added: 1106
+    deleted: 280
+    net: 826
+    excluding:
+        added: 581
+        deleted: 201
+        net: 380
+    tests:
+        added: 359
+        deleted: 51
+        net: 308
+    computed_at: "2026-12-21T02:36:35Z"
+    computed_at_stage: ship
+summary: Add gig context (context.d/ + legacy hooks.d/ fallback) and gig hooks with hidden hook/events aliases, doctor updates, and Constitution XI 1.10.1
+# base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
+# true_impact: lazily created on first stage-finish that computes it (no placeholder here).
+last_updated: 2026-12-21T02:36:35Z

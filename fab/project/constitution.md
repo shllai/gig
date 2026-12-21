@@ -34,8 +34,8 @@ Behavior changes SHALL be developed test-first: the failing tests that state the
 
 Explicit portability commands (`gig chat export`, `gig chat export render`, `gig chat import`) MAY read a chat file, normalize it into a canonical transcript, copy native session files, render Markdown output, and store private (`0700`/`0600`) snapshot bundles under gig's state home (`<state>/gig/exports/`), or write a caller-requested archive or rendered output file. Conversation text MUST still never appear in logs, error messages, diagnostics, or telemetry (Principle VII). Rationale: transcripts hold secrets (Principle VII), passive inspection only needs paths and numeric stats, and explicit user-invoked export/import handles transcripts privately and deterministically.
 
-### XI. Other Tools' Config Is Written Only Through Ownership-Marked Installers (`gig events` and `gig mcp`)
-`gig` writes into an agent CLI's own configuration only through `gig events install` and `gig mcp install`. Every entry each writes is marked with the installing tool's name, leaves other tools' and the person's entries untouched, refuses to clobber unmarked user-owned entries of the same name, and is removed only for that tool by `gig events rm` or `gig mcp rm`. `gig` recognizes its entries only by the mark inside each entry's own content — never by a comment, a position or a surrounding block — because an agent CLI may rewrite its config and drop comments. One explicit exception for agent CLI session stores: `gig chat import` MAY create a **new** session file (with a freshly minted session ID, written atomically, never overwriting an existing session or modifying CLI configuration) in a target CLI's native session store. No other command writes outside gig's own config and state homes, except the toolkit's telemetry files (§ Usage Telemetry). Rationale: an agent's config belongs to the person and to several tools at once.
+### XI. Other Tools' Config Is Written Only Through Ownership-Marked Installers (`gig hooks` and `gig mcp`)
+`gig` writes into an agent CLI's own configuration only through `gig hooks install` (and its backward-compatible `gig events` alias) and `gig mcp install`. Every entry each writes is marked with the installing tool's name (`gig hooks install` marks its own relay entries with `gig`, i.e. `gig-events:gig`), leaves other tools' and the person's entries untouched, refuses to clobber unmarked user-owned entries of the same name, and is removed only for that tool by `gig hooks rm` or `gig mcp rm`. `gig` recognizes its entries only by the mark inside each entry's own content — never by a comment, a position or a surrounding block — because an agent CLI may rewrite its config and drop comments. One explicit exception for agent CLI session stores: `gig chat import` MAY create a **new** session file (with a freshly minted session ID, written atomically, never overwriting an existing session or modifying CLI configuration) in a target CLI's native session store. No other command writes outside gig's own config and state homes, except the toolkit's telemetry files (§ Usage Telemetry). Rationale: an agent's config belongs to the person and to several tools at once.
 
 ## Additional Constraints
 
@@ -71,7 +71,7 @@ The telemetry files (`~/.config/shll/telemetry.json` and `$XDG_STATE_HOME/shll/t
 
 ## Governance
 
-**Version**: 1.10.0 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-19
+**Version**: 1.10.1 | **Ratified**: 2026-12-01 | **Last Amended**: 2026-12-21
 
 <!-- 2026-12-05 (261205-ekv0): Trimmed Additional Constraints § PR Evidence to the rules
      specific to gig. The toolkit's `pr-evidence` standard (shll PR #126) now owns the
@@ -130,3 +130,7 @@ The telemetry files (`~/.config/shll/telemetry.json` and `$XDG_STATE_HOME/shll/t
      non-clobber guarantees, and user/other-tool preservation as gig events; updated
      Principle V to enumerate the expanded definition facts (meta, home, auth, instructions,
      commands, approval, install, mcp, acp, quota). Minor version bump from 1.9.1 to 1.10.0. -->
+
+<!-- 2026-12-21 (261221-mp9g): Amended Principle XI to name gig hooks (with its backward-compatible
+     gig events alias) alongside gig mcp and note that gig hooks install marks its own relay
+     entries with gig (gig-events:gig). Patch version bump from 1.10.0 to 1.10.1. -->

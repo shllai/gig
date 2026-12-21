@@ -179,9 +179,9 @@ func TestEvents_StatusReportsAMalformedConfigAsStale(t *testing.T) {
 	if d.exit != 0 {
 		t.Errorf("doctor exit = %d, want 0", d.exit)
 	}
-	status, _, ok := eventsDoctorCheck(t, d, "events:claude")
+	status, _, ok := eventsDoctorCheck(t, d, "hooks:claude")
 	if !ok || status != "warn" {
-		t.Errorf("events:claude = %q (present %v), want warn", status, ok)
+		t.Errorf("hooks:claude = %q (present %v), want warn", status, ok)
 	}
 }
 

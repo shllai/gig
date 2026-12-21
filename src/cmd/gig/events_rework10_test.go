@@ -114,9 +114,9 @@ func TestDoctor_DoesNotReadDotDotSymlinkTarget(t *testing.T) {
 	if d.exit != 0 {
 		t.Fatalf("doctor exit = %d, want 0: %s%s", d.exit, d.stdout, d.stderr)
 	}
-	status, detail, ok := eventsDoctorCheck(t, d, "events:claude")
+	status, detail, ok := eventsDoctorCheck(t, d, "hooks:claude")
 	if !ok || status != "warn" || !strings.Contains(detail, "not allowed in an events path") {
-		t.Errorf("events:claude = %q %q (present %v), want warn naming the refusal", status, detail, ok)
+		t.Errorf("hooks:claude = %q %q (present %v), want warn naming the refusal", status, detail, ok)
 	}
 	assertNotRead(t, target, pinned)
 }

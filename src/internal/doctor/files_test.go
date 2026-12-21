@@ -47,7 +47,7 @@ func TestLookupFilesystemCallsOnMissingPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"ReadDir": 4, "ReadFile": 1, "Stat": 3, "Lstat": 3}
+	want := map[string]int{"ReadDir": 5, "ReadFile": 1, "Stat": 3, "Lstat": 3}
 	if got := coveredFileCalls(t, moduleDir, string(data)); !maps.Equal(got, want) {
 		t.Errorf("lookup filesystem calls = %v, want %v", got, want)
 	}

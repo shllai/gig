@@ -131,8 +131,8 @@ func TestEvents_StatusAndDoctorSurviveADirectoryResolutionError(t *testing.T) {
 	if d.exit != 0 {
 		t.Fatalf("doctor exit = %d, want 0: %s%s", d.exit, d.stdout, d.stderr)
 	}
-	if status, _, ok := eventsDoctorCheck(t, d, "events:claude"); !ok || status != "ok" {
-		t.Errorf("doctor events:claude = %q (present %v), want ok", status, ok)
+	if status, _, ok := eventsDoctorCheck(t, d, "hooks:claude"); !ok || status != "ok" {
+		t.Errorf("doctor hooks:claude = %q (present %v), want ok", status, ok)
 	}
 }
 

@@ -14,8 +14,8 @@ so that tools and people ask the same question the same way.
 **Status: lookup, presets, launching, hooks, roles, models, chats and lifecycle events.** `gig who`
 answers the question, `gig clis` lists the agent CLIs it knows, `gig models`
 summarises the models each one offers (`gig models <cli>` lists them),
-`gig preset` manages the presets that assign them to roles, `gig start` and `gig run` launch the agent, `gig hook` registers
-the context hooks that name a preset for where you are, `gig events` installs
+`gig preset` manages the presets that assign them to roles, `gig start` and `gig run` launch the agent, `gig context` (alias `gig hook`) registers
+the context providers that name a preset for where you are, `gig hooks` (alias `gig events`) installs
 the lifecycle hooks a tool registers in each CLI's own config, and `gig role`
 lets a tool register the roles it uses. The design is in
 [`fab/plans/`](https://github.com/shllai/gig/tree/main/fab/plans).
@@ -60,16 +60,18 @@ Built so far:
   are past an hour. `--resume <cli>:<id>` and
   `--fork <cli>:<id>` on `gig who` and `gig start` reopen or branch a chat with
   the CLI that wrote it.
-- **Lifecycle events:** each definition maps its CLI's native hook events onto
+- **Lifecycle hooks:** each definition maps its CLI's native hook events onto
   gig's moments (`session_start`, `turn_start`, `tool_start`, `tool_end`,
-  `waiting`, `idle`, `session_end`). `gig events install --by <tool> -- <argv…>`
-  is the only command that writes into another tool's configuration: it marks
-  every entry with the tool's name, leaves other tools' and the person's entries
-  untouched, and substitutes the per-CLI payload facts into the argv once. The
-  installed entry receives the CLI's payload on stdin, discards its output and
-  always exits 0, so it can never inject context, answer a permission or block a
-  tool. `gig events status` reports current, stale and dangling entries, and
-  `gig events rm --by <tool>` removes only that tool's entries.
+  `waiting`, `idle`, `session_end`, `compact`, `subagent_start`, `subagent_end`).
+  `gig hooks install --by <tool> -- <argv…>` (legacy alias `gig events`)
+  alongside `gig mcp install` are the only commands that write into another tool's
+  configuration: every entry is marked with the tool's name, leaves other tools'
+  and the person's entries untouched, and substitutes the per-CLI payload facts
+  into the argv once. The installed entry receives the CLI's payload on stdin,
+  discards its output and always exits 0, so it can never inject context, answer
+  a permission or block a tool. `gig hooks status` reports current, stale and
+  dangling entries, and `gig hooks rm --by <tool>` removes only that tool's
+  entries.
 - **Shipped roles** are `session`, `orchestrator`, `worker`, `review` and `fast`,
   each with model and effort defaults per CLI. By default, `orchestrator` follows
   the session's CLI, while `review` and `fast` follow the worker's CLI. A tool
@@ -88,14 +90,16 @@ Built so far:
   `~/.config/gig/config.yaml` for the machine, and a repo's `gig.yaml` (which
   may also define presets). The order is `--preset`, then a context hook, then
   `config.yaml`, then `gig.yaml`, then the built-in `claude`.
-- **Context hooks:** `gig hook add <name> -- <command> [args...]` registers a
-  command (`~/.config/gig/hooks.d/<name>.yaml`) that `gig who`, `start` and `run`
-  run when no `--preset` is given. It reads `{"role", "cwd"}` as JSON on stdin and
-  prints `{"preset": "<name>", "source": "<one line>"}` or selects the built-in
-  preset with `{"builtin": true, "source": "<one line>"}`. Hooks
-  run in name order, the first usable answer wins, and each gets 300 ms. A hook
-  that fails, times out or prints nothing usable is skipped (with a warning, except
-  when it has nothing to say), so a hook can never stop an agent from starting.
+- **Context providers:** `gig context add <name> -- <command> [args...]` (legacy
+  alias `gig hook`) registers a command (`~/.config/gig/context.d/<name>.yaml`,
+  with transparent fallback to legacy `~/.config/gig/hooks.d/<name>.yaml`) that
+  `gig who`, `start` and `run` run when no `--preset` is given. It reads
+  `{"role", "cwd"}` as JSON on stdin and prints
+  `{"preset": "<name>", "source": "<one line>"}` or selects the built-in preset
+  with `{"builtin": true, "source": "<one line>"}`. Providers run in name order,
+  the first usable answer wins, and each gets 300 ms. A provider that fails,
+  times out or prints nothing usable is skipped (with a warning, except when it
+  has nothing to say), so it can never stop an agent from starting.
 - **One lookup that other tools call:** `gig who <role> --json` prints a
   versioned JSON envelope with the CLI, model, effort, the start and run
   commands, and where each value came from. Use `gig who --all` for the roster
@@ -187,10 +191,10 @@ gig chat ls --cwd .          # conversations started here, newest first
 gig chat stats claude:6f1c…  # how full that conversation's context is
 gig who worker --resume claude:6f1c… --json   # reopen one, with the CLI that wrote it
 gig start --fork codex:01J…  # branch one
-gig events ls                # which CLIs report lifecycle moments, and to whom
-gig events install --by hexokit -- xk agent hook --agent {cli} {moment}   # install hooks
-gig events status            # current, stale or dangling lifecycle hooks
-gig events rm --by hexokit   # remove only that tool's hooks
+gig hooks ls                 # which CLIs report lifecycle moments, and to whom (alias: events)
+gig hooks install --by hexokit -- xk agent hook --agent {cli} {moment}   # install hooks
+gig hooks status             # current, stale or dangling lifecycle hooks
+gig hooks rm --by hexokit    # remove only that tool's hooks
 gig doctor                   # check the local setup and see which preset applies here
 gig preset ls                # every preset, its source, and the machine default
 gig preset use codex         # make a preset the machine default (use --clear to unset)
@@ -201,8 +205,8 @@ gig role ls                  # shipped roles, then the ones tools registered
 gig role add triage --by fab # register a role for a tool (rm removes it)
 gig alias ls                 # shipped and user aliases, with their source
 gig alias add plan orchestrator  # add a word (rm disables a shipped one)
-gig hook add hexokit -- xk gig-context   # a context hook: argv after --
-gig hook ls                  # hooks in the order they run (also: rm)
+gig context add hexokit -- xk gig-context   # a context provider: argv after -- (alias: hook)
+gig context ls               # context providers in the order they run (also: rm)
 gig completion zsh           # print the zsh completion script
 ```
 

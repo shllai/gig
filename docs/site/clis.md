@@ -4,7 +4,7 @@ gig ships one definition file per agent CLI, embedded in the binary. Adding a
 CLI is one YAML file; a user file in `~/.config/gig/clis/` can add or replace
 one. Every fact below is reported by `gig clis show <name>` (authoritative),
 and `gig clis --json --full` returns them all in one call. The chat columns
-describe `gig chat`; the lifecycle columns describe `gig events`.
+describe `gig chat`; the lifecycle columns describe `gig hooks` (legacy alias `gig events`).
 
 `Verified` is the CLI version the definition's facts were last checked
 against. `gig doctor` runs each installed CLI's version command and warns when
@@ -51,18 +51,19 @@ vocabulary is `session_start`, `turn_start`, `tool_start`, `tool_end`, `waiting`
 its CLI's own native events onto these moments under `events:`. All 7 shipped
 definitions also set `events.disable_env: GIG_HOOKS_DISABLED` so callers can
 suppress installed hooks during automated probes by setting `GIG_HOOKS_DISABLED=1`.
-`gig events install --by <tool> -- <argv…>` writes a marked entry for every
+`gig hooks install --by <tool> -- <argv…>` (also reachable via the legacy alias
+`gig events`) writes a marked entry for every
 moment of every installed CLI (or the `--cli` named ones), substituting
 `{cli}`, `{moment}`, `{chat_field}`, `{mid_turn_sources}` and `{idle_field}`
 into the argv at install time. When a CLI declares `events.config_flag` (such as
 Codex's `features.codex_hooks` in `${CODEX_HOME:-~/.codex}/config.toml`), install
 atomically enables it and records ownership in `events.d/<tool>.yaml`;
-`gig events rm --by <tool>` removes only that tool's entries and reverts
+`gig hooks rm --by <tool>` removes only that tool's entries and reverts
 `config_flag` when no other marked tool remains and the user had not already set
 it `true`. Installed entries receive the CLI's payload on stdin unchanged,
 discard their own output and always exit 0, so a hook can never inject context,
-answer a permission or block a tool. `gig events status` reports current, stale
-and dangling entries, and `gig doctor` adds an `events:<cli>` row per installed
+answer a permission or block a tool. `gig hooks status` reports current, stale
+and dangling entries, and `gig doctor` adds a `hooks:<cli>` row per installed
 CLI that holds marked entries. An events path may not contain a `..` component.
 
 | CLI | Installer | Config | Moments (native events) | Chat field | Activation |

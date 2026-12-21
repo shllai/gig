@@ -42,7 +42,7 @@ func checkCompletionStderr(t *testing.T, r result) {
 	}
 }
 
-var completionRootCommands = []string{"alias", "auth", "chat", "clis", "completion", "doctor", "events", "help", "hook", "mcp", "models", "preset", "quota", "role", "run", "skill", "skills", "start", "switch", "update", "who"}
+var completionRootCommands = []string{"alias", "auth", "chat", "clis", "completion", "context", "doctor", "help", "hooks", "mcp", "models", "preset", "quota", "role", "run", "skill", "skills", "start", "switch", "update", "who"}
 
 func TestComplete_ChatReferencesAndCLIs(t *testing.T) {
 	o := opts{env: isolatedPATH(t)}
@@ -184,7 +184,10 @@ func TestComplete_Positions(t *testing.T) {
 		{[]string{"preset", "rm", ""}, userPresets},
 		{[]string{"preset", "set", "mine", ""}, fields},
 		{[]string{"preset", "unset", "mine", ""}, fields},
+		{[]string{"context", "rm", ""}, []string{"first", "hexo"}},
 		{[]string{"hook", "rm", ""}, []string{"first", "hexo"}},
+		{[]string{"hooks", "ls", "cl"}, []string{"claude"}},
+		{[]string{"events", "ls", "cl"}, []string{"claude"}},
 		{[]string{"role", "rm", ""}, []string{"models", "triage"}},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
