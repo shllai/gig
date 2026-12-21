@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/spf13/cobra"
 
@@ -48,7 +49,7 @@ Exit codes: 0 success, 1 operational failure, 2 usage error.`,
 	}
 	cmd.Flags().BoolVar(&unused, "json", false, "")
 	_ = cmd.Flags().MarkHidden("json")
-	cmd.AddCommand(eventsLsCmd(), eventsInstallCmd(), eventsRmCmd(), eventsStatusCmd())
+	cmd.AddCommand(eventsLsCmd(), eventsInstallCmd(), eventsRmCmd(), eventsStatusCmd(), eventsSubscribeCmd(), eventsUnsubscribeCmd(), eventsEmitCmd())
 	return cmd
 }
 
@@ -141,10 +142,19 @@ Exit codes: 0 all current, 1 stale or dangling on an installed CLI, 2 usage erro
 			if err != nil {
 				return err
 			}
+			subs, subWarnings := events.SubscribersStatus(root)
+			printWarnings(cmd, subWarnings)
+			if rows == nil {
+				rows = []events.StatusRow{}
+			}
+			if subs == nil {
+				subs = []events.SubscriberStatus{}
+			}
 			if asJSON {
-				err = writeEnvelope(cmd, rows, nil, append(defs.Warnings, recordWarnings...))
+				allWarnings := append(append(defs.Warnings, recordWarnings...), subWarnings...)
+				err = writeEnvelope(cmd, statusEnvelope{CLIs: rows, Subscribers: subs}, nil, allWarnings)
 			} else {
-				_, err = fmt.Fprint(cmd.OutOrStdout(), render.EventsStatus(rows))
+				_, err = fmt.Fprint(cmd.OutOrStdout(), render.EventsStatus(rows, subs))
 			}
 			if err != nil {
 				return err
@@ -157,6 +167,11 @@ Exit codes: 0 all current, 1 stale or dangling on an installed CLI, 2 usage erro
 					return &exitCodeError{toolkit.ExitGeneralError}
 				}
 			}
+			for _, sub := range subs {
+				if !sub.Runnable {
+					return &exitCodeError{toolkit.ExitGeneralError}
+				}
+			}
 			return nil
 		},
 	}
@@ -166,86 +181,147 @@ Exit codes: 0 all current, 1 stale or dangling on an installed CLI, 2 usage erro
 
 func eventsInstallCmd() *cobra.Command {
 	var (
-		by     string
-		clisIn []string
-		dryRun bool
-		asJSON bool
+		by      string
+		clisIn  []string
+		adoptIn []string
+		dryRun  bool
+		asJSON  bool
 	)
 	cmd := &cobra.Command{
-		Use:   "install --by <tool> [--cli C]... [--dry-run] [--json] -- <argv...>",
-		Short: "Install a tool's lifecycle hooks into the agent CLIs' configs",
-		Long: `Install the caller's command for every moment of every installed CLI that
-reports lifecycle events, or the CLIs named with --cli (installed or not).
+		Use:   "install [--cli C]... [--adopt <tool>]... [--dry-run] [--json]",
+		Short: "Install gig's lifecycle relay hooks (or a tool's hooks) into agent CLI configs",
+		Long: `Install gig's own lifecycle relay hooks into every installed CLI that reports
+lifecycle events (or the CLIs named with --cli), so subscribers registered via
+'gig hooks subscribe' receive normalized events without editing agent configs.
 
-The argv after -- is substituted per CLI and moment: {cli} is the definition
-name, {moment} the moment, {chat_field}, {mid_turn_sources} and {idle_field}
-come from the CLI's payload facts. An unknown placeholder or a control character
-in the argv is refused before any file is read. Re-running replaces that tool's
-entries only and never duplicates them; another tool's and the person's entries
-and order are untouched.
+With --adopt <tool> (repeatable), legacy entries marked with gig-events:<tool>
+are removed atomically alongside installing gig-events:gig, transferring Codex
+config_flag ownership when held and removing events.d/<tool>.yaml once all CLIs
+are adopted.
 
-The registration (the argv) is recorded in events.d/<tool>.yaml so status can
-tell current from stale. --dry-run writes neither a config nor the record.
-Each CLI is handled independently; a refusal for one is reported and the others
-proceed.
+Legacy direct mode (--by <tool> -- <argv...>) continues installing <tool>'s
+command directly into agent configs with placeholder substitution.
 
 Exit codes: 0 success, 1 a target was refused or a named CLI is unknown or has
 no events, 2 usage error.`,
-		Example: `  gig hooks install --by hexokit -- xk agent hook --agent {cli} {moment}
-  gig hooks install --by hexokit --dry-run --cli claude -- my-hook {moment}`,
+		Example: `  gig hooks install
+  gig hooks install --adopt hexokit
+  gig hooks install --by hexokit -- xk agent hook --agent {cli} {moment}`,
 		Args: func(cmd *cobra.Command, args []string) error {
-			if cmd.ArgsLenAtDash() < 0 {
-				return envelope.Usage("a command is required after --")
-			}
 			if cmd.ArgsLenAtDash() > 0 {
 				return envelope.Usage("unexpected argument %q before --; name CLIs with --cli", args[0])
+			}
+			if cmd.ArgsLenAtDash() < 0 && len(args) > 0 {
+				return envelope.Usage("unexpected argument %q; name CLIs with --cli or pass -- <argv...>", args[0])
 			}
 			return nil
 		},
 		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			argv := args[cmd.ArgsLenAtDash():]
-			if err := validateBy(by); err != nil {
-				return err
-			}
-			if err := events.ValidateArgv(argv); err != nil {
-				return envelope.Usage("%v", err)
-			}
-			root, err := config.Root()
-			if err != nil {
-				return err
-			}
-			defs, err := loadDefinitions()
-			if err != nil {
-				return err
-			}
-			printWarnings(cmd, defs.Warnings)
-			targets, skipped := resolveTargets(defs, clisIn, true)
-			outcome := events.Install(events.InstallOptions{Root: root, By: by, Argv: argv, All: defs.List(), CLIs: targets, DryRun: dryRun})
-			actions := append(outcome.CLIs, skipped...)
-			if asJSON {
-				result := installEnvelope{By: by, Argv: argv, DryRun: dryRun, Record: outcome.Record, RecordErr: outcome.RecordErr, CLIs: actions}
-				if err := writeEnvelope(cmd, result, nil, defs.Warnings); err != nil {
-					return err
-				}
-			} else {
-				printInstallText(cmd, actions)
-				if outcome.RecordErr != "" {
-					fmt.Fprintf(cmd.ErrOrStderr(), "events: cannot record the registration in %s: %s\n", outcome.Record, outcome.RecordErr)
-				}
-			}
-			if outcome.Failed || anyFailedAction(actions) {
-				return &exitCodeError{toolkit.ExitGeneralError}
-			}
-			return nil
+			return runEventsInstall(cmd, args, by, clisIn, adoptIn, dryRun, asJSON)
 		},
 	}
-	cmd.Flags().StringVar(&by, "by", "", "the installing tool's name (required)")
+	cmd.Flags().StringVar(&by, "by", "", "legacy direct install: the installing tool's name")
 	cmd.Flags().StringArrayVar(&clisIn, "cli", nil, "install only into this CLI (repeatable)")
+	cmd.Flags().StringArrayVar(&adoptIn, "adopt", nil, "adopt and remove legacy gig-events:<tool> entries (repeatable)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "show what would be written without writing anything")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as a schema-1 JSON envelope")
 	_ = cmd.RegisterFlagCompletionFunc("cli", completeCLIs)
 	return cmd
+}
+
+func runEventsInstall(cmd *cobra.Command, args []string, by string, clisIn, adoptIn []string, dryRun, asJSON bool) error {
+	adopt, err := validateAdoptList(adoptIn)
+	if err != nil {
+		return err
+	}
+	hasDash := cmd.ArgsLenAtDash() >= 0
+	bySet := cmd.Flags().Changed("by")
+	if (by != "" || bySet) && !hasDash {
+		return envelope.Usage("--by requires -- <argv...>")
+	}
+	if hasDash && by == "" {
+		return envelope.Usage("-- <argv...> requires --by <tool>")
+	}
+
+	var argv []string
+	if hasDash {
+		if err := validateBy(by); err != nil {
+			return err
+		}
+		if by == events.RelayTool {
+			return envelope.Usage("--by %q is reserved for gig's own relay", events.RelayTool)
+		}
+		if len(adopt) > 0 {
+			return envelope.Usage("--adopt cannot be combined with legacy --by <tool> -- <argv...>")
+		}
+		argv = args[cmd.ArgsLenAtDash():]
+		if err := events.ValidateArgv(argv); err != nil {
+			return envelope.Usage("%v", err)
+		}
+	} else {
+		by = events.RelayTool
+		gigBin, err := events.ResolveGigBinary()
+		if err != nil {
+			return err
+		}
+		argv = events.RelayArgv(gigBin)
+	}
+
+	root, err := config.Root()
+	if err != nil {
+		return err
+	}
+	defs, err := loadDefinitions()
+	if err != nil {
+		return err
+	}
+	printWarnings(cmd, defs.Warnings)
+	targets, skipped := resolveTargets(defs, clisIn, true)
+	outcome := events.Install(events.InstallOptions{
+		Root: root, By: by, Argv: argv, All: defs.List(), CLIs: targets,
+		Adopt: adopt, Explicit: len(clisIn) > 0, DryRun: dryRun,
+	})
+	actions := append(outcome.CLIs, skipped...)
+	if asJSON {
+		result := installEnvelope{
+			By: by, Argv: argv, DryRun: dryRun, Record: outcome.Record, RecordErr: outcome.RecordErr,
+			Adopted: adopt, AdoptedRecordsRemoved: outcome.AdoptedRemoved, CLIs: actions,
+		}
+		if err := writeEnvelope(cmd, result, nil, defs.Warnings); err != nil {
+			return err
+		}
+	} else {
+		printInstallText(cmd, actions)
+		if outcome.RecordErr != "" {
+			fmt.Fprintf(cmd.ErrOrStderr(), "events: cannot record the registration in %s: %s\n", outcome.Record, outcome.RecordErr)
+		}
+	}
+	if outcome.Failed || anyFailedAction(actions) {
+		return &exitCodeError{toolkit.ExitGeneralError}
+	}
+	return nil
+}
+
+func validateAdoptList(in []string) ([]string, error) {
+	if len(in) == 0 {
+		return nil, nil
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(in))
+	for _, tool := range in {
+		if tool == "" || !events.ValidTool(tool) {
+			return nil, envelope.Usage("--adopt %q is not a valid tool name (1-64 letters, digits, _ or -, starting with a letter, digit or _)", tool)
+		}
+		if tool == events.RelayTool {
+			return nil, envelope.Usage("--adopt %q is invalid: gig is the relay target", tool)
+		}
+		if !seen[tool] {
+			seen[tool] = true
+			out = append(out, tool)
+		}
+	}
+	return out, nil
 }
 
 func eventsRmCmd() *cobra.Command {
@@ -256,23 +332,29 @@ func eventsRmCmd() *cobra.Command {
 		asJSON bool
 	)
 	cmd := &cobra.Command{
-		Use:   "rm --by <tool> [--cli C]... [--dry-run] [--json]",
-		Short: "Remove a tool's lifecycle hooks from the agent CLIs' configs",
-		Long: `Remove only the entries carrying the tool's mark, leaving other tools' and the
-person's entries untouched. Removal is not gated on the CLI being installed, so
-it works after the CLI is gone. Without --cli it visits every CLI with events
-and deletes the events.d/<tool>.yaml record; with --cli the record stays.
-A whole file gig owns is deleted and its now-empty parent pruned; a file at
-gig's name that is not owned is left untouched.
+		Use:   "rm [--by <tool>] [--cli C]... [--dry-run] [--json]",
+		Short: "Remove gig's (or a tool's) lifecycle hooks from the agent CLIs' configs",
+		Long: `Remove only the entries carrying the tool's mark (defaulting to gig's own
+relay hooks when --by is omitted), leaving other tools' and the person's entries
+untouched. Removal is not gated on the CLI being installed, so it works after
+the CLI is gone. Without --cli it visits every CLI with events and deletes the
+events.d/<tool>.yaml record; with --cli the record stays. A whole file gig owns
+is deleted and its now-empty parent pruned; a file at gig's name that is not
+owned is left untouched.
 
 Exit codes: 0 success, 1 a target was refused, 2 usage error.`,
-		Example: `  gig hooks rm --by hexokit
+		Example: `  gig hooks rm
+  gig hooks rm --by hexokit
   gig hooks rm --by hexokit --cli claude --dry-run`,
 		Args:              usageArgs(cobra.NoArgs),
 		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := validateBy(by); err != nil {
-				return err
+			if cmd.Flags().Changed("by") {
+				if err := validateBy(by); err != nil {
+					return err
+				}
+			} else {
+				by = events.RelayTool
 			}
 			root, err := config.Root()
 			if err != nil {
@@ -311,13 +393,228 @@ Exit codes: 0 success, 1 a target was refused, 2 usage error.`,
 	return cmd
 }
 
+type statusEnvelope struct {
+	CLIs        []events.StatusRow        `json:"clis"`
+	Subscribers []events.SubscriberStatus `json:"subscribers"`
+}
+
+type subscribeEnvelope struct {
+	By             string   `json:"by"`
+	Path           string   `json:"path"`
+	Argv           []string `json:"argv"`
+	Moments        []string `json:"moments"`
+	CLIs           []string `json:"clis"`
+	HooksInstalled bool     `json:"hooks_installed"`
+}
+
+type unsubscribeEnvelope struct {
+	By      string `json:"by"`
+	Path    string `json:"path"`
+	Removed bool   `json:"removed"`
+}
+
+func validateSubscriberBy(by string) error {
+	if err := validateBy(by); err != nil {
+		return err
+	}
+	if by == events.RelayTool {
+		return envelope.Usage("--by %q is reserved for gig's own relay", events.RelayTool)
+	}
+	return nil
+}
+
+func eventsSubscribeCmd() *cobra.Command {
+	var (
+		by        string
+		momentsIn []string
+		clisIn    []string
+		asJSON    bool
+	)
+	cmd := &cobra.Command{
+		Use:   "subscribe --by <tool> [--moments m1,m2] [--cli C]... [--json] -- <argv...>",
+		Short: "Subscribe a tool to gig's normalized lifecycle event stream",
+		Long: `Register a subscriber under ~/.config/gig/subscribers.d/<tool>.yaml to receive
+normalized schema-1 JSON lifecycle events on stdin whenever gig's relay hook
+fires. Managing subscribers never modifies any agent CLI configuration.
+
+Exit codes: 0 success, 1 operational failure, 2 usage error.`,
+		Example: `  gig hooks subscribe --by hexokit -- xk agent hook --gig-event
+  gig hooks subscribe --by tu --moments turn_start,idle --cli claude -- tu hook`,
+		Args:              requireDashArgv,
+		ValidArgsFunction: cobra.NoFileCompletions,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runSubscribe(cmd, args[cmd.ArgsLenAtDash():], by, momentsIn, clisIn, asJSON)
+		},
+	}
+	cmd.Flags().StringVar(&by, "by", "", "the subscribing tool's name (required)")
+	cmd.Flags().StringArrayVar(&momentsIn, "moments", nil, "moments to receive (comma-separated or repeatable)")
+	cmd.Flags().StringArrayVar(&clisIn, "cli", nil, "CLIs to receive events from (repeatable)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as a schema-1 JSON envelope")
+	_ = cmd.RegisterFlagCompletionFunc("cli", completeCLIs)
+	_ = cmd.RegisterFlagCompletionFunc("moments", completeMoments)
+	return cmd
+}
+
+func requireDashArgv(cmd *cobra.Command, args []string) error {
+	if cmd.ArgsLenAtDash() < 0 {
+		return envelope.Usage("a command is required after --")
+	}
+	if cmd.ArgsLenAtDash() > 0 {
+		return envelope.Usage("unexpected argument %q before --; name CLIs with --cli", args[0])
+	}
+	return nil
+}
+
+func runSubscribe(cmd *cobra.Command, argv []string, by string, momentsIn, clisIn []string, asJSON bool) error {
+	if err := validateSubscriberBy(by); err != nil {
+		return err
+	}
+	if err := events.ValidateSubscriberArgv(argv); err != nil {
+		return envelope.Usage("%v", err)
+	}
+	moments, err := events.ValidateMoments(momentsIn)
+	if err != nil {
+		return envelope.Usage("%v", err)
+	}
+	defs, err := loadDefinitions()
+	if err != nil {
+		return err
+	}
+	printWarnings(cmd, defs.Warnings)
+	clisList, err := validateSubscribeCLIs(defs, clisIn)
+	if err != nil {
+		return err
+	}
+	root, err := config.Root()
+	if err != nil {
+		return err
+	}
+	sub := events.Subscriber{Tool: by, Argv: argv, Moments: moments, CLIs: clisList}
+	if err := events.WriteSubscriber(root, by, sub); err != nil {
+		return err
+	}
+	subPath := events.SubscriberPath(root, by)
+	installed := events.RelayInstalled(root)
+	if asJSON {
+		return writeEnvelope(cmd, subscribeEnvelope{
+			By: by, Path: subPath, Argv: argv, Moments: moments, CLIs: clisList, HooksInstalled: installed,
+		}, nil, defs.Warnings)
+	}
+	if !installed {
+		fmt.Fprintln(cmd.ErrOrStderr(), "note: gig relay hooks are not installed yet — run 'gig hooks install'")
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: subscribed (%s)\n", by, subPath)
+	return err
+}
+
+func validateSubscribeCLIs(defs *clis.Set, clisIn []string) ([]string, error) {
+	if len(clisIn) == 0 {
+		return []string{}, nil
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(clisIn))
+	for _, name := range clisIn {
+		if _, err := defs.Lookup(name); err != nil {
+			return nil, withSuggestion(err, name, defs.Names())
+		}
+		if !seen[name] {
+			seen[name] = true
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func eventsUnsubscribeCmd() *cobra.Command {
+	var (
+		by     string
+		asJSON bool
+	)
+	cmd := &cobra.Command{
+		Use:   "unsubscribe --by <tool> [--json]",
+		Short: "Remove a tool's lifecycle event subscription",
+		Long: `Delete ~/.config/gig/subscribers.d/<tool>.yaml without modifying any agent
+CLI configuration. Exits 1 if <tool> is not subscribed.
+
+Exit codes: 0 success, 1 not subscribed or operational failure, 2 usage error.`,
+		Example:           `  gig hooks unsubscribe --by hexokit`,
+		Args:              usageArgs(cobra.NoArgs),
+		ValidArgsFunction: cobra.NoFileCompletions,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := validateSubscriberBy(by); err != nil {
+				return err
+			}
+			root, err := config.Root()
+			if err != nil {
+				return err
+			}
+			removed, err := events.RemoveSubscriber(root, by)
+			if err != nil {
+				return err
+			}
+			if !removed {
+				return fmt.Errorf("subscriber %q is not subscribed", by)
+			}
+			subPath := events.SubscriberPath(root, by)
+			if asJSON {
+				return writeEnvelope(cmd, unsubscribeEnvelope{By: by, Path: subPath, Removed: true}, nil, nil)
+			}
+			_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s: unsubscribed (%s)\n", by, subPath)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&by, "by", "", "the subscribing tool's name (required)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the result as a schema-1 JSON envelope")
+	return cmd
+}
+
+func eventsEmitCmd() *cobra.Command {
+	var (
+		cli    string
+		moment string
+	)
+	cmd := &cobra.Command{
+		Use:                "emit --cli <cli> --moment <moment>",
+		Short:              "Normalize and fan out a lifecycle hook event to subscribers",
+		Hidden:             true,
+		Args:               cobra.ArbitraryArgs,
+		SilenceUsage:       true,
+		SilenceErrors:      true,
+		FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			root, _ := config.Root()
+			var lookupDef func(string) (*clis.Definition, error)
+			if root != "" {
+				if defs, err := clis.Load(root); err == nil {
+					lookupDef = defs.Lookup
+				}
+			}
+			events.Emit(events.EmitOptions{
+				CLI:       cli,
+				Moment:    moment,
+				Stdin:     cmd.InOrStdin(),
+				Root:      root,
+				LookupDef: lookupDef,
+			})
+			return nil
+		},
+	}
+	cmd.SetFlagErrorFunc(func(*cobra.Command, error) error { return nil })
+	cmd.Flags().StringVar(&cli, "cli", "", "CLI name")
+	cmd.Flags().StringVar(&moment, "moment", "", "lifecycle moment")
+	return cmd
+}
+
 type installEnvelope struct {
-	By        string             `json:"by"`
-	Argv      []string           `json:"argv"`
-	DryRun    bool               `json:"dry_run"`
-	Record    string             `json:"record"`
-	RecordErr string             `json:"record_error,omitempty"`
-	CLIs      []events.CLIAction `json:"clis"`
+	By                    string             `json:"by"`
+	Argv                  []string           `json:"argv"`
+	DryRun                bool               `json:"dry_run"`
+	Record                string             `json:"record"`
+	RecordErr             string             `json:"record_error,omitempty"`
+	Adopted               []string           `json:"adopted,omitempty"`
+	AdoptedRecordsRemoved []string           `json:"adopted_records_removed,omitempty"`
+	CLIs                  []events.CLIAction `json:"clis"`
 }
 
 type removeEnvelope struct {

@@ -13,6 +13,10 @@ import (
 // hooks:claude.
 const CheckHooksPrefix = "hooks:"
 
+// CheckHookSubPrefix names one lifecycle-hook subscriber row, e.g.
+// hook-sub:hexokit.
+const CheckHookSubPrefix = "hook-sub:"
+
 // captureEventsChecks reports, per installed CLI that holds marked lifecycle
 // entries, whether they are current and runnable. It reads files only (no
 // exec) and mirrors `gig hooks status`. A stale or dangling entry warns and
@@ -81,6 +85,24 @@ func captureEventsChecks(root string, defs []*clis.Definition) []Check {
 			checks = append(checks, Check{CheckHooksPrefix + cli, Warn, detail})
 		} else {
 			checks = append(checks, Check{CheckHooksPrefix + cli, OK, detail})
+		}
+	}
+	subs, _ := events.SubscribersStatus(root)
+	if len(subs) > 0 {
+		relayInstalled := events.RelayInstalled(root)
+		for _, sub := range subs {
+			var issues []string
+			if !sub.Runnable {
+				issues = append(issues, sub.Detail+"; run gig hooks status")
+			}
+			if !relayInstalled {
+				issues = append(issues, "gig relay hooks not installed; run gig hooks install")
+			}
+			if len(issues) == 0 {
+				checks = append(checks, Check{CheckHookSubPrefix + sub.Tool, OK, "runnable (" + sub.Argv[0] + ")"})
+			} else {
+				checks = append(checks, Check{CheckHookSubPrefix + sub.Tool, Warn, strings.Join(issues, "; ")})
+			}
 		}
 	}
 	return checks

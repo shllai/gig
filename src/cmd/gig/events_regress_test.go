@@ -237,16 +237,16 @@ func TestEvents_RecordFifoDoesNotHang(t *testing.T) {
 	}
 }
 
-// TestEvents_StatusEmptyResultIsAnArray: a clean home reports an empty row
-// list, not null.
+// TestEvents_StatusEmptyResultIsAnArray: a clean home reports empty clis and
+// subscribers arrays, not null.
 func TestEvents_StatusEmptyResultIsAnArray(t *testing.T) {
 	_, o := eventsRig(t)
 	r := runEnv(t, o, "events", "status", "--json")
 	if r.exit != 0 {
 		t.Fatalf("exit %d: %s", r.exit, r.stderr)
 	}
-	if !strings.Contains(r.stdout, `"result": []`) {
-		t.Errorf("result must be an empty array: %s", r.stdout)
+	if !strings.Contains(r.stdout, `"clis": []`) || !strings.Contains(r.stdout, `"subscribers": []`) {
+		t.Errorf("result must carry empty clis and subscribers arrays: %s", r.stdout)
 	}
 }
 

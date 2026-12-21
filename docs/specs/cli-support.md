@@ -30,7 +30,7 @@ output (Constitution II).
 | 2 | **Roles, Models & Effort** | `roles`, `can.effort`, `discover` (`gig models`), shipped presets | Shipped |
 | 3 | **Chat Inspection & Continuation** | `chat.id`, `chat.locate`, `chat.live`, `chat.resume`, `chat.fork`, latest-turn `gig chat stats` | Shipped |
 | 4 | **Chat Portability & Switching** | `chat.export`, `chat.import`, `gig chat export/import`, `gig switch` | Shipped |
-| 5 | **Lifecycle Events** | `events` (`installer`, `path`, `disable_env`, `config_flag`, `moments`, `payload`, `reply`, `note`) (`gig hooks`, alias `gig events`) | Shipped |
+| 5 | **Lifecycle Events** | `events` (`installer`, `path`, `disable_env`, `config_flag`, `moments`, `payload`, `reply`, `note`) (`gig hooks` relay `install`/`subscribe`/`unsubscribe`/`emit`/`status`/`rm`, alias `gig events`) | Shipped |
 | 6 | **Process & Version Identity** | `process` (`binary`, `comm`, `host`, `version`), `verified` (`gig clis`, `gig doctor`) | Shipped |
 | 7 | **Skills Integration** | `skills` (`dirs`, `project`), `skill_prefix` (`gig skills dirs`) | Shipped |
 | 8 | **Screen / TUI Probing** | `screen` (`composer`, `layouts`, `dialogs`, `walls`, `paste_chips`, `image_chips`, `popups`) | Shipped |

@@ -51,20 +51,34 @@ vocabulary is `session_start`, `turn_start`, `tool_start`, `tool_end`, `waiting`
 its CLI's own native events onto these moments under `events:`. All 7 shipped
 definitions also set `events.disable_env: GIG_HOOKS_DISABLED` so callers can
 suppress installed hooks during automated probes by setting `GIG_HOOKS_DISABLED=1`.
-`gig hooks install --by <tool> -- <argv…>` (also reachable via the legacy alias
-`gig events`) writes a marked entry for every
-moment of every installed CLI (or the `--cli` named ones), substituting
+Bare `gig hooks install [--adopt <tool>]` (also reachable via the legacy alias
+`gig events`) installs `gig`'s own single relay hook (`gig-events:gig`, invoking
+`<gig> hooks emit --cli {cli} --moment {moment}`) into every installed CLI (or
+the `--cli` named ones), with `--adopt <tool>` atomically migrating legacy
+`gig-events:<tool>` entries and transferring Codex `config_flag` ownership to
+`events.d/gig.yaml` without toggling `config.toml`. Consumers subscribe once via
+`gig hooks subscribe --by <tool> [--moments m1,m2] [--cli C]... -- <argv…>`
+(writing strictly to `~/.config/gig/subscribers.d/<tool>.yaml` with zero edits to
+agent CLI configs) and unsubscribe via `gig hooks unsubscribe --by <tool>`.
+When an agent fires a hook, stateless `gig hooks emit` reads up to 1 MiB from
+stdin, normalizes all per-CLI fields (`session_id`, `chat`, `source`, `mid_turn`,
+`idle` gated on `idle_field`, `cancelled` on `USER_CANCELED`, and ancestor
+`pid` resolved via `process:`) into a schema-1 JSON event, and fans it out
+concurrently (5 s timeout, process-group isolated, caller env preserved, stdio
+discarded, always exit `0`) to matching subscribers. Legacy direct
+`gig hooks install --by <tool> -- <argv…>` remains supported, substituting
 `{cli}`, `{moment}`, `{chat_field}`, `{mid_turn_sources}` and `{idle_field}`
-into the argv at install time. When a CLI declares `events.config_flag` (such as
+at install time. When a CLI declares `events.config_flag` (such as
 Codex's `features.codex_hooks` in `${CODEX_HOME:-~/.codex}/config.toml`), install
 atomically enables it and records ownership in `events.d/<tool>.yaml`;
-`gig hooks rm --by <tool>` removes only that tool's entries and reverts
-`config_flag` when no other marked tool remains and the user had not already set
-it `true`. Installed entries receive the CLI's payload on stdin unchanged,
-discard their own output and always exit 0, so a hook can never inject context,
-answer a permission or block a tool. `gig hooks status` reports current, stale
-and dangling entries, and `gig doctor` adds a `hooks:<cli>` row per installed
-CLI that holds marked entries. An events path may not contain a `..` component.
+bare `gig hooks rm` (defaulting `--by` to `gig`, or `--by <tool>`) removes only
+that tool's entries and reverts `config_flag` when no other marked tool remains
+and the user had not already set it `true`. Installed entries keep the observer
+contract (stdin unchanged, output discarded, always exit 0), so a hook can never
+inject context, answer a permission or block a tool. `gig hooks status` reports
+both CLI hook entries (current, stale, dangling) and subscriber runnability, and
+`gig doctor` adds `hooks:<cli>` and `hook-sub:<tool>` rows. An events path may
+not contain a `..` component.
 
 | CLI | Installer | Config | Moments (native events) | Chat field | Activation |
 |---|---|---|---|---|---|

@@ -167,6 +167,10 @@ func completeCLIs(cmd *cobra.Command, args []string, prefix string) ([]string, c
 	return completeNames(defs.Names(), prefix)
 }
 
+func completeMoments(_ *cobra.Command, _ []string, prefix string) ([]string, cobra.ShellCompDirective) {
+	return completeNames(clis.Moments, prefix)
+}
+
 func completeInstallMethod(cmd *cobra.Command, args []string, prefix string) ([]string, cobra.ShellCompDirective) {
 	if len(args) == 0 {
 		return completeNames(clis.InstallManagers, prefix)
