@@ -9,7 +9,7 @@ progress:
     apply: done
     review: done
     hydrate: done
-    ship: active
+    ship: done
     review-pr: pending
 plan:
     generated: true
@@ -33,14 +33,15 @@ stage_metrics:
     apply: {started_at: "2026-12-21T03:01:31Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T03:21:23Z", first_started_at: "2026-12-21T03:01:31Z", active_s: 1192}
     review: {started_at: "2026-12-21T03:21:23Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T03:29:48Z", first_started_at: "2026-12-21T03:21:23Z", active_s: 505}
     hydrate: {started_at: "2026-12-21T03:29:48Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T03:32:55Z", first_started_at: "2026-12-21T03:29:48Z", active_s: 187}
-    ship: {started_at: "2026-12-21T03:32:55Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-21T03:32:55Z"}
-prs: []
+    ship: {started_at: "2026-12-21T03:32:55Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T03:35:26Z", first_started_at: "2026-12-21T03:32:55Z", active_s: 151}
+prs:
+    - https://github.com/shllai/gig/pull/79
 base_branch: main
 change_type_source: explicit
 true_impact:
-    added: 3022
-    deleted: 156
-    net: 2866
+    added: 3112
+    deleted: 188
+    net: 2924
     excluding:
         added: 2412
         deleted: 141
@@ -49,9 +50,9 @@ true_impact:
         added: 1103
         deleted: 12
         net: 1091
-    computed_at: "2026-12-21T03:32:55Z"
-    computed_at_stage: hydrate
+    computed_at: "2026-12-21T03:35:26Z"
+    computed_at_stage: ship
 summary: Add gig-owned lifecycle hook relay (default install --adopt, subscribers.d subscribe/unsubscribe, stateless normalized emit with ancestor PID walk, status subscribers, doctor hook-sub checks)
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-21T03:32:55Z
+last_updated: 2026-12-21T03:35:26Z
