@@ -525,7 +525,7 @@ func TestRootHelp_ListsHookAndRole(t *testing.T) {
 	if r.exit != 0 {
 		t.Fatalf("exit %d, stderr %q", r.exit, r.stderr)
 	}
-	for _, want := range []string{"hook", "role"} {
+	for _, want := range []string{"context", "hooks", "role"} {
 		if !regexp.MustCompile(`(?m)^\s+` + want + `\s`).MatchString(r.stdout) {
 			t.Errorf("root help does not list %q:\n%s", want, r.stdout)
 		}

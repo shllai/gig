@@ -33,10 +33,11 @@ const (
 	CheckModelCache       = "model-cache"
 	FilesCheckPrefix      = "files:"
 
-	checkCLIFiles    = FilesCheckPrefix + "clis"
-	checkPresetFiles = FilesCheckPrefix + "presets"
-	checkRoleFiles   = FilesCheckPrefix + "roles.d"
-	checkHookFiles   = FilesCheckPrefix + "hooks.d"
+	checkCLIFiles        = FilesCheckPrefix + "clis"
+	checkPresetFiles     = FilesCheckPrefix + "presets"
+	checkRoleFiles       = FilesCheckPrefix + "roles.d"
+	checkContextFiles    = FilesCheckPrefix + "context.d"
+	checkLegacyHookFiles = FilesCheckPrefix + "hooks.d"
 	checkCLIPrefix   = "cli:"
 	checkEnvPrefix   = "env:"
 	checkHookPrefix  = "hook:"
@@ -114,7 +115,8 @@ func configurationChecks(cwd string, defs *clis.Set, ps *presets.Set, registry *
 	checks := appendFileChecks(nil, checkCLIFiles, defs.Warnings, defs.DirError)
 	checks = appendFileChecks(checks, checkPresetFiles, ps.UserWarnings, ps.DirError)
 	checks = appendFileChecks(checks, checkRoleFiles, registry.Warnings, registry.DirError)
-	checks = appendFileChecks(checks, checkHookFiles, hookSet.Warnings, hookSet.DirError)
+	checks = appendFileChecks(checks, checkContextFiles, hookSet.ContextWarnings, hookSet.DirError)
+	checks = appendLegacyHookChecks(checks, hookSet)
 	machineWarnings := ps.Machine.Warnings
 	if err := ps.Machine.ReadError; errors.Is(err, os.ErrNotExist) && !pathAbsent(err) {
 		machineWarnings = append(slices.Clone(machineWarnings), err.Error())
@@ -248,6 +250,20 @@ func appendFileChecks(checks []Check, name string, warnings []string, dirError e
 		return append(checks, Check{name, Warn, dirError.Error()})
 	}
 	return appendWarnings(checks, name, detailFilesRead, warnings)
+}
+
+func appendLegacyHookChecks(checks []Check, hookSet *hooks.Set) []Check {
+	if hookSet.LegacyDirError != nil && !pathAbsent(hookSet.LegacyDirError) {
+		return append(checks, Check{checkLegacyHookFiles, Warn, hookSet.LegacyDirError.Error()})
+	}
+	if len(hookSet.LegacyNames) > 0 {
+		detail := fmt.Sprintf("legacy entries (%s); re-add with gig context add to migrate to context.d/", strings.Join(hookSet.LegacyNames, ", "))
+		checks = append(checks, Check{checkLegacyHookFiles, Warn, detail})
+	}
+	for _, warning := range hookSet.LegacyWarnings {
+		checks = append(checks, Check{checkLegacyHookFiles, Warn, warning})
+	}
+	return checks
 }
 
 func appendPresetCheck(checks []Check, name, preset, empty string, ps *presets.Set, warnings []string) []Check {

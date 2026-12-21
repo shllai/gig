@@ -9,14 +9,14 @@ import (
 	"github.com/sahil87/gig/internal/launch"
 )
 
-// CheckEventsPrefix names one installed CLI's lifecycle-events row, e.g.
-// events:claude.
-const CheckEventsPrefix = "events:"
+// CheckHooksPrefix names one installed CLI's lifecycle-hooks row, e.g.
+// hooks:claude.
+const CheckHooksPrefix = "hooks:"
 
 // captureEventsChecks reports, per installed CLI that holds marked lifecycle
 // entries, whether they are current and runnable. It reads files only (no
-// exec) and mirrors `gig events status`. A stale or dangling entry warns and
-// never fails: the entries belong to another tool, and `gig events status` is
+// exec) and mirrors `gig hooks status`. A stale or dangling entry warns and
+// never fails: the entries belong to another tool, and `gig hooks status` is
 // the command that exits 1.
 func captureEventsChecks(root string, defs []*clis.Definition) []Check {
 	var all []*clis.Definition
@@ -77,10 +77,10 @@ func captureEventsChecks(root string, defs []*clis.Definition) []Check {
 		}
 		detail := strings.Join(details, ", ")
 		if warn {
-			detail += "; run gig events status"
-			checks = append(checks, Check{CheckEventsPrefix + cli, Warn, detail})
+			detail += "; run gig hooks status"
+			checks = append(checks, Check{CheckHooksPrefix + cli, Warn, detail})
 		} else {
-			checks = append(checks, Check{CheckEventsPrefix + cli, OK, detail})
+			checks = append(checks, Check{CheckHooksPrefix + cli, OK, detail})
 		}
 	}
 	return checks
