@@ -1,0 +1,14 @@
+# Rename gig hook -> gig context (context.d/ + legacy hooks.d/ fallback) and
+# gig events -> gig hooks (with hidden compatibility aliases).
+# All commands run inside the isolated temp-HOME/PATH demo rig.
+gig context add hexokit -- echo ok
+gig context ls
+gig hook ls
+gig context rm hexokit
+gig hooks ls
+gig hooks install --by hexokit -- claude agent hook --agent {cli} {moment}
+gig hooks status
+gig events status
+gig hooks rm --by hexokit
+gig role add hooks --by test
+gig role add context --by test

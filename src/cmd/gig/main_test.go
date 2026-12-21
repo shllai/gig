@@ -561,7 +561,7 @@ func TestSkillPage_DescribesHookAndRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := string(data)
-	for _, want := range []string{"gig hook", "gig role", "roles.d", "hooks.d", "300 ms"} {
+	for _, want := range []string{"gig context", "gig hook", "gig hooks", "gig role", "roles.d", "context.d", "hooks.d", "300 ms"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("skill page does not describe %q", want)
 		}
