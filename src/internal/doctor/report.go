@@ -38,10 +38,10 @@ const (
 	checkRoleFiles       = FilesCheckPrefix + "roles.d"
 	checkContextFiles    = FilesCheckPrefix + "context.d"
 	checkLegacyHookFiles = FilesCheckPrefix + "hooks.d"
-	checkCLIPrefix   = "cli:"
-	checkEnvPrefix   = "env:"
-	checkHookPrefix  = "hook:"
-	checkRolePrefix  = "role:"
+	checkCLIPrefix       = "cli:"
+	checkEnvPrefix       = "env:"
+	checkHookPrefix      = "hook:"
+	checkRolePrefix      = "role:"
 )
 
 const (

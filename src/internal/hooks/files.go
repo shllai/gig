@@ -161,8 +161,10 @@ func ArgvList(node *yaml.Node) ([]string, error) {
 	return argv, nil
 }
 
-func hookPath(root, name string) string       { return filepath.Join(root, dirName, name+fileExt) }
-func legacyHookPath(root, name string) string { return filepath.Join(root, legacyDirName, name+fileExt) }
+func hookPath(root, name string) string { return filepath.Join(root, dirName, name+fileExt) }
+func legacyHookPath(root, name string) string {
+	return filepath.Join(root, legacyDirName, name+fileExt)
+}
 
 // Add writes context.d/<name>.yaml, replacing a provider of the same name, and
 // best-effort removes any legacy hooks.d/<name>.yaml duplicate. argv is stored
