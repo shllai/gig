@@ -1,6 +1,6 @@
 ---
 type: memory
-description: "Context hook registration and execution, including per-role lookups, named and built-in preset answers, precedence, timeouts, warnings, outcome records, source reporting and the gig doctor Here section."
+description: "Context provider registration and execution (context.d/ with legacy hooks.d/ fallback, gig context / gig hook alias), including per-role lookups, named and built-in preset answers, precedence, timeouts, warnings, outcome records, source reporting and the gig doctor Here section."
 ---
 # Context Hooks
 
@@ -12,19 +12,26 @@ A context hook is a command a tool registers so that gig can ask which preset ap
 
 ## Requirements
 
-### Requirement: Hook files
-A hook SHALL be a file `~/.config/gig/hooks.d/<name>.yaml`, one hook per file, the file stem being the hook name (`roles.ValidName` rule). The only key is `argv`, a non-empty list of strings whose first element is non-empty:
+### Requirement: Context provider files
+A context provider SHALL be a file `~/.config/gig/context.d/<name>.yaml` (with transparent read-time fallback to legacy `~/.config/gig/hooks.d/<name>.yaml` for any `<name>` not present in `context.d/`), one provider per file, the file stem being the provider name (`roles.ValidName` rule). The only key is `argv`, a non-empty list of strings whose first element is non-empty:
 
 ```yaml
 argv: [xk, gig-context]
 ```
 
-Any other key is ignored with `<path>: key "x" ignored`. A file that does not parse, has no usable `argv`, or whose stem is not a valid name is skipped whole with `skipping <path>: …`. Reading is fail-open (Constitution III) and a missing `hooks.d/` is treated as empty. Bare `gig`, `gig who` in either mode, `gig start`, `gig run`, `gig doctor` and `gig hook ls` load hook registrations. `gig hook add` and `gig hook rm` manage the named registration file.
+Any other key is ignored with `<path>: key "x" ignored`. A file that does not parse, has no usable `argv`, or whose stem is not a valid name is skipped whole with `skipping <path>: …`. Reading is fail-open (Constitution III), a missing directory is treated as empty, and `context.d/` takes precedence over `hooks.d/` on name collision. `hooks.Set` tracks `ContextWarnings` and `DirError` separately from `LegacyNames`, `LegacyWarnings`, and `LegacyDirError` while exposing the combined `Warnings` list to lookup and `ls` callers. Bare `gig`, `gig who` in either mode, `gig start`, `gig run`, `gig doctor` and `gig context ls` (alias `gig hook ls`) load registrations. `gig context add` (`gig hook add`) atomically writes `context.d/<name>.yaml` and best-effort removes any legacy `hooks.d/<name>.yaml` duplicate; `gig context rm` (`gig hook rm`) removes from both `context.d/` and `hooks.d/`, exiting 1 only when absent from both.
 
-#### Scenario: Malformed hook file
-- **GIVEN** `hooks.d/x.yaml` containing `argv: []`
+#### Scenario: Malformed provider file
+- **GIVEN** `context.d/x.yaml` containing `argv: []`
 - **WHEN** `gig who` runs
-- **THEN** exit 0, a warning names the file, and resolution continues without that hook
+- **THEN** exit 0, a warning names the file, and resolution continues without that provider
+
+#### Scenario: Legacy `hooks.d/` fallback and migration
+- **GIVEN** `~/.config/gig/hooks.d/hexokit.yaml` with no `context.d/` directory
+- **WHEN** `gig context ls` or `gig who` runs
+- **THEN** `hexokit` loads and executes from `hooks.d/hexokit.yaml`
+- **AND WHEN** `gig context add hexokit -- xk gig-context` runs
+- **THEN** `context.d/hexokit.yaml` is written and `hooks.d/hexokit.yaml` is removed
 
 ### Requirement: When hooks run
 Hook execution SHALL be limited to single-role `gig who`, `gig start` and `gig run` lookups and the roster lookups from `gig who --all`, bare `gig` and `gig doctor`. A roster runs the hook stage once per role in order (`session`, `orchestrator`, `worker`, `review`, `fast`, then registered roles by name), with that role in the request. A non-empty `--preset` skips hook execution for every role. An omitted preset or `--preset=` enables it. Doctor runs the roster's hooks when the working directory is available.
@@ -134,7 +141,7 @@ Each role's `sources` SHALL include a `hook` layer for the winning hook, the fir
 *Introduced by*: 261201-0sb9-context-hooks-role-registration
 
 ### The resolver gets hook results through an interface
-**Decision**: `internal/resolve` takes a `HookRunner` in its `Deps`; the command layer wires the runner built from `hooks.d/`. `resolve` imports `hooks` only for its answer types.
+**Decision**: `internal/resolve` takes a `HookRunner` in its `Deps`; the command layer wires the runner built from `context.d/` (with fallback to `hooks.d/`). `resolve` imports `hooks` only for its answer types.
 **Why**: Resolver unit tests need no processes, and process spawning stays out of the resolve package (Constitution VIII).
 **Rejected**: `resolve` calling `hooks` directly.
 *Introduced by*: 261201-0sb9-context-hooks-role-registration

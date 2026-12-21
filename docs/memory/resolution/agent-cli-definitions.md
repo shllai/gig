@@ -195,13 +195,13 @@ The chip patterns are matched against the capture with all whitespace removed. `
 | `installer` | `{reader: <name>}`, one of the built-in installers `nested-json`, `named-json`, `hook-file`, `toml-block`, `opencode-plugin`, `pi-extension` |
 | `path` | The config file, or (for `hook-file`, `opencode-plugin` and `pi-extension`) the directory gig writes its own file into. Uses the call-time `~`, `~/…`, `/…`, `${NAME:-default}…` grammar |
 | `disable_env` | Optional bare environment variable name (`^[A-Za-z_][A-Za-z0-9_]*$`, or `""` to clear in `extends`) checked by installed wrappers to suppress hooks at runtime |
-| `config_flag` | Optional `{path, section, key}` describing a boolean TOML key enabled during `gig events install` and reverted on `rm` when gig flipped it (`path` follows `validSkillDir`; `section` and `key` match `^[A-Za-z0-9_-]+$`) |
+| `config_flag` | Optional `{path, section, key}` describing a boolean TOML key enabled during `gig hooks install` and reverted on `rm` when gig flipped it (`path` follows `validSkillDir`; `section` and `key` match `^[A-Za-z0-9_-]+$`) |
 | `moments` | Map from a moment to a non-empty list of `{event, matcher?}`; `matcher` is the native matcher written verbatim, or for the plugin a filter on `event.status.type` |
 | `payload` | Optional hook-stdin facts: `chat_field`, `mid_turn_sources`, `idle_field` |
 | `reply` | Optional literal the installed entry prints instead of exiting silently (no shipped definition sets one: a `PreToolUse` handler that prints `{}` denies the tool call in agy) |
 | `note` | Optional one-line activation step the person owns (Codex `/hooks` trust, restart notes) |
 
-The moment names are the closed vocabulary in [lifecycle-events](/resolution/lifecycle-events.md#requirement-moment-vocabulary). Validation refuses, naming the problem: an unknown installer reader, an unknown moment, an empty moment list, a missing `event`, an unknown payload key, a malformed `path`, a control character in `payload`, or an `events` block with no keys. An invalid `events` block skips only that definition with a warning (fail-open), like every other definition error. A user definition can override or add `events` and thereby change what `gig events` writes.
+The moment names are the closed vocabulary in [lifecycle-events](/resolution/lifecycle-events.md#requirement-moment-vocabulary). Validation refuses, naming the problem: an unknown installer reader, an unknown moment, an empty moment list, a missing `event`, an unknown payload key, a malformed `path`, a control character in `payload`, or an `events` block with no keys. An invalid `events` block skips only that definition with a warning (fail-open), like every other definition error. A user definition can override or add `events` and thereby change what `gig hooks` writes.
 
 `gig clis show <name>` (human YAML and JSON) and `gig clis --json --full` print `events` when the flattened definition has it, with `moments` and `payload`; `gig clis --json` without `--full` does not carry it.
 
@@ -213,7 +213,7 @@ The moment names are the closed vocabulary in [lifecycle-events](/resolution/lif
 #### Scenario: Inherited events path
 - **GIVEN** a user file `clis/x.yaml` with `extends: claude` and no `events`
 - **WHEN** `gig clis show x --json` runs
-- **THEN** `result.events` is claude's block, and `gig events status` reports x and claude as sharing one config path
+- **THEN** `result.events` is claude's block, and `gig hooks status` reports x and claude as sharing one config path
 
 ### Requirement: `mcp`
 `mcp` is an optional map `{installer, path, project?, key}` (`*clis.MCP`) decoded strictly (`KnownFields(true)`), replaced whole via `cloneMCP` through `extends`, surfaced in `gig clis show` (human YAML and JSON) and `gig clis --json --full`, and omitted from compact `gig clis --json`:
