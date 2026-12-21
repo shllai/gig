@@ -331,8 +331,9 @@ func TestHelpDump_Envelope(t *testing.T) {
 		Root          struct {
 			Name     string `json:"name"`
 			Commands []struct {
-				Name     string `json:"name"`
-				Usage    string `json:"usage"`
+				Name     string   `json:"name"`
+				Aliases  []string `json:"aliases"`
+				Usage    string   `json:"usage"`
 				Commands []struct {
 					Name string `json:"name"`
 				} `json:"commands"`
@@ -346,9 +347,11 @@ func TestHelpDump_Envelope(t *testing.T) {
 		t.Errorf("envelope = %+v", doc)
 	}
 	names := map[string]bool{}
+	aliases := map[string][]string{}
 	children := map[string][]string{}
 	for _, c := range doc.Root.Commands {
 		names[c.Name] = true
+		aliases[c.Name] = c.Aliases
 		if c.Name == "who" && c.Usage != "gig who [role] [flags]" {
 			t.Errorf("who usage = %q, want %q", c.Usage, "gig who [role] [flags]")
 		}
@@ -359,17 +362,26 @@ func TestHelpDump_Envelope(t *testing.T) {
 			children[c.Name] = append(children[c.Name], sub.Name)
 		}
 	}
-	for _, group := range []string{"hook", "role"} {
+	for _, group := range []string{"context", "role"} {
 		for _, want := range []string{"ls", "add", "rm"} {
 			if !contains(children[group], want) {
 				t.Errorf("%s lacks %q in the help-dump tree: %v", group, want, children[group])
 			}
 		}
 	}
-	for _, want := range []string{"skill", "update", "who", "clis", "preset", "start", "run", "hook", "role", "models", "doctor"} {
+	for _, want := range []string{"skill", "update", "who", "clis", "preset", "start", "run", "context", "hooks", "role", "models", "doctor"} {
 		if !names[want] {
 			t.Errorf("tree missing %q: %v", want, names)
 		}
+	}
+	if names["hook"] || names["events"] {
+		t.Errorf("hidden aliases must not appear as top-level help-dump nodes: %v", names)
+	}
+	if len(aliases["context"]) != 1 || aliases["context"][0] != "hook" {
+		t.Errorf("context aliases = %v, want [hook]", aliases["context"])
+	}
+	if len(aliases["hooks"]) != 1 || aliases["hooks"][0] != "events" {
+		t.Errorf("hooks aliases = %v, want [events]", aliases["hooks"])
 	}
 	if names["help-dump"] || names["completion"] || names["help"] {
 		t.Errorf("tree must not list plumbing commands: %v", names)

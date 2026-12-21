@@ -241,6 +241,10 @@ func TestAliasAdd_Refusals(t *testing.T) {
 		message string
 	}{
 		{[]string{"who", "session"}, `"who" is a gig command and cannot be an alias`},
+		{[]string{"context", "session"}, `"context" is a gig command and cannot be an alias`},
+		{[]string{"hook", "session"}, `"hook" is a gig command and cannot be an alias`},
+		{[]string{"hooks", "session"}, `"hooks" is a gig command and cannot be an alias`},
+		{[]string{"events", "session"}, `"events" is a gig command and cannot be an alias`},
 		{[]string{"review", "fast"}, `"review" is a role and cannot be an alias`},
 		{[]string{"plan", "nope"}, `"nope" is not a known role (known: session, orchestrator, worker, review, fast)`},
 	} {

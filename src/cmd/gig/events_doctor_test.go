@@ -89,7 +89,8 @@ func TestEvents_HelpDump(t *testing.T) {
 	var doc struct {
 		Root struct {
 			Commands []struct {
-				Name     string `json:"name"`
+				Name     string   `json:"name"`
+				Aliases  []string `json:"aliases"`
 				Commands []struct {
 					Name string `json:"name"`
 				} `json:"commands"`
@@ -99,9 +100,17 @@ func TestEvents_HelpDump(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
 		t.Fatal(err)
 	}
+	foundHooks := false
 	for _, cmd := range doc.Root.Commands {
-		if cmd.Name != "events" {
+		if cmd.Name == "events" {
+			t.Error("help-dump must not list `events` as a separate top-level command")
+		}
+		if cmd.Name != "hooks" {
 			continue
+		}
+		foundHooks = true
+		if len(cmd.Aliases) != 1 || cmd.Aliases[0] != "events" {
+			t.Errorf("help-dump hooks aliases = %v, want [events]", cmd.Aliases)
 		}
 		have := map[string]bool{}
 		for _, sub := range cmd.Commands {
@@ -109,10 +118,11 @@ func TestEvents_HelpDump(t *testing.T) {
 		}
 		for _, want := range []string{"ls", "install", "rm", "status"} {
 			if !have[want] {
-				t.Errorf("help-dump events lacks %q", want)
+				t.Errorf("help-dump hooks lacks %q", want)
 			}
 		}
-		return
 	}
-	t.Error("help-dump tree lacks events")
+	if !foundHooks {
+		t.Error("help-dump tree lacks hooks")
+	}
 }

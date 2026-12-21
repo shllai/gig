@@ -142,7 +142,10 @@ func TestCommandNameSuggestions(t *testing.T) {
 		{[]string{"completino"}, "", `unknown command "completino" for "gig"; did you mean "completion"?`},
 		{[]string{"completni"}, "", `unknown command "completni" for "gig"; did you mean "completion"?`},
 		{[]string{"preset", "shwo"}, "", `unknown command "shwo" for "gig preset"`},
-		{[]string{"hook", "lst"}, "", `unknown command "lst" for "gig hook"`},
+		{[]string{"context", "lst"}, "", `unknown command "lst" for "gig context"`},
+		{[]string{"hook", "lst"}, "", `unknown command "lst" for "gig context"`},
+		{[]string{"hooks", "lst"}, "", `unknown command "lst" for "gig hooks"`},
+		{[]string{"events", "lst"}, "", `unknown command "lst" for "gig hooks"`},
 		{[]string{"role", "lss"}, "", `unknown command "lss" for "gig role"`},
 	} {
 		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
