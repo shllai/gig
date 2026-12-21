@@ -236,3 +236,169 @@ func TestHooksSubscribeCompletions(t *testing.T) {
 		t.Errorf("cli completion = exit %d stdout=%q", rCLI.exit, rCLI.stdout)
 	}
 }
+
+func TestHooksInstallDefaultRelayAndRm(t *testing.T) {
+	allCLIs := []string{"agy", "claude", "codex", "copilot", "kimi", "opencode", "pi"}
+	f, o := eventsRig(t, allCLIs...)
+
+	// Create a symlink named `gig` in f.bin pointing to gigBinary, and run it by
+	// name (`gig`) so ResolveGigBinary preserves the symlink path.
+	gigLink := filepath.Join(f.bin, "gig")
+	if err := os.Symlink(gigBinary, gigLink); err != nil {
+		t.Fatal(err)
+	}
+	r := startBinaryEnv(t, o, gigLink, "hooks", "install", "--json").wait()
+	if r.exit != 0 {
+		t.Fatalf("bare install exit = %d, stderr=%q, stdout=%q", r.exit, r.stderr, r.stdout)
+	}
+	got := eventsJSON(t, r)
+	if got["by"] != "gig" {
+		t.Errorf("by = %v, want gig", got["by"])
+	}
+	argv, _ := got["argv"].([]any)
+	wantArgv := []any{gigLink, "hooks", "emit", "--cli", "{cli}", "--moment", "{moment}"}
+	if !reflect.DeepEqual(argv, wantArgv) {
+		t.Errorf("argv = %v, want %v (symlink preserved)", argv, wantArgv)
+	}
+
+	// Verify events.d/gig.yaml exists and claude settings has gig-events:gig.
+	gigRecPath := filepath.Join(f.home, ".config", "gig", "events.d", "gig.yaml")
+	if _, err := os.Stat(gigRecPath); err != nil {
+		t.Fatalf("events.d/gig.yaml missing: %v", err)
+	}
+	entries := nestedEntries(t, claudeSettings(f.home))
+	if len(gigCommands(entries, "gig")) == 0 {
+		t.Fatalf("claude settings missing gig-events:gig entries")
+	}
+	if !strings.Contains(readFile(t, codexConfig(f.home)), "codex_hooks = true") {
+		t.Error("codex config.toml missing codex_hooks = true")
+	}
+
+	// Status reports current and exits 0.
+	st := runEnv(t, o, "hooks", "status", "--json")
+	if st.exit != 0 {
+		t.Fatalf("status after bare install exit = %d: %s", st.exit, st.stdout)
+	}
+
+	// Bare `gig hooks rm` defaults to `--by gig` and cleans up everything.
+	rm := runEnv(t, o, "hooks", "rm", "--json")
+	if rm.exit != 0 {
+		t.Fatalf("bare rm exit = %d, stderr=%q", rm.exit, rm.stderr)
+	}
+	rmJSON := eventsJSON(t, rm)
+	if rmJSON["by"] != "gig" || rmJSON["record_removed"] != true {
+		t.Errorf("bare rm JSON = %v", rmJSON)
+	}
+	if _, err := os.Stat(gigRecPath); !os.IsNotExist(err) {
+		t.Errorf("events.d/gig.yaml still exists after bare rm")
+	}
+	if _, err := os.Stat(codexConfig(f.home)); err == nil {
+		if strings.Contains(readFile(t, codexConfig(f.home)), "codex_hooks") {
+			t.Errorf("codex config.toml still has codex_hooks after bare rm")
+		}
+	}
+}
+
+func TestHooksInstallAdoptAndCodexOwnershipTransfer(t *testing.T) {
+	f, o := eventsRig(t, "claude", "codex")
+	writeFile(t, codexConfig(f.home), "[model]\nname = \"gpt-6\"\n")
+
+	// Install legacy hexokit hooks into claude, codex, and an uninstalled kimi config.
+	if r := runEnv(t, o, "hooks", "install", "--by", "hexokit", "--cli", "claude", "--cli", "codex", "--cli", "kimi", "--", "xk", "agent", "hook", "{cli}", "{moment}"); r.exit != 0 {
+		t.Fatalf("legacy install exit = %d: %s", r.exit, r.stderr)
+	}
+	legacyRec := filepath.Join(f.home, ".config", "gig", "events.d", "hexokit.yaml")
+	if !strings.Contains(readFile(t, legacyRec), "codex_config_enabled: true") {
+		t.Fatalf("legacy record missing codex_config_enabled: true")
+	}
+
+	// Dry-run adopt touches nothing.
+	dry := runEnv(t, o, "hooks", "install", "--adopt", "hexokit", "--dry-run", "--json")
+	if dry.exit != 0 {
+		t.Fatalf("dry-run adopt exit = %d: %s", dry.exit, dry.stderr)
+	}
+	if _, err := os.Stat(legacyRec); err != nil {
+		t.Fatalf("dry-run deleted legacy record: %v", err)
+	}
+	if len(gigCommands(nestedEntries(t, claudeSettings(f.home)), "hexokit")) == 0 {
+		t.Error("dry-run removed hexokit hooks")
+	}
+
+	// Partial adopt (--cli claude) keeps events.d/hexokit.yaml.
+	part := runEnv(t, o, "hooks", "install", "--adopt", "hexokit", "--cli", "claude", "--json")
+	if part.exit != 0 {
+		t.Fatalf("partial adopt exit = %d: %s", part.exit, part.stderr)
+	}
+	if _, err := os.Stat(legacyRec); err != nil {
+		t.Fatalf("partial --cli adopt must keep legacy record: %v", err)
+	}
+
+	// Full adopt (no --cli) removes legacy hexokit across claude, codex, AND uninstalled kimi,
+	// transfers codex_config_enabled ownership to events.d/gig.yaml without dropping codex_hooks,
+	// and deletes events.d/hexokit.yaml.
+	full := runEnv(t, o, "hooks", "install", "--adopt", "hexokit", "--json")
+	if full.exit != 0 {
+		t.Fatalf("full adopt exit = %d: %s%s", full.exit, full.stdout, full.stderr)
+	}
+	fullJSON := eventsJSON(t, full)
+	if !reflect.DeepEqual(fullJSON["adopted"], []any{"hexokit"}) {
+		t.Errorf("adopted = %v, want [hexokit]", fullJSON["adopted"])
+	}
+	if _, err := os.Stat(legacyRec); !os.IsNotExist(err) {
+		t.Errorf("legacy record %s still exists after full adopt", legacyRec)
+	}
+	if len(gigCommands(nestedEntries(t, claudeSettings(f.home)), "hexokit")) != 0 {
+		t.Error("claude still has gig-events:hexokit after adopt")
+	}
+	if len(gigCommands(nestedEntries(t, claudeSettings(f.home)), "gig")) == 0 {
+		t.Error("claude missing gig-events:gig after adopt")
+	}
+	if len(gigCommands(nestedEntries(t, codexHooks(f.home)), "hexokit")) != 0 {
+		t.Error("codex still has gig-events:hexokit after adopt")
+	}
+	if kimiBody := readFile(t, filepath.Join(f.home, ".kimi", "config.toml")); strings.Contains(kimiBody, "gig-events:hexokit") {
+		t.Errorf("uninstalled kimi still has gig-events:hexokit after full adopt:\n%s", kimiBody)
+	}
+	if !strings.Contains(readFile(t, codexConfig(f.home)), "codex_hooks = true") {
+		t.Error("codex config.toml lost codex_hooks = true during adopt")
+	}
+	gigRec := readFile(t, filepath.Join(f.home, ".config", "gig", "events.d", "gig.yaml"))
+	if !strings.Contains(gigRec, "codex_config_enabled: true") {
+		t.Errorf("events.d/gig.yaml did not receive codex_config_enabled ownership:\n%s", gigRec)
+	}
+
+	// Bare `gig hooks rm` now reverts codex/config.toml cleanly.
+	if rm := runEnv(t, o, "hooks", "rm"); rm.exit != 0 {
+		t.Fatalf("rm after adopt exit = %d: %s", rm.exit, rm.stderr)
+	}
+	if got := readFile(t, codexConfig(f.home)); strings.Contains(got, "codex_hooks") || !strings.Contains(got, "gpt-6") {
+		t.Errorf("codex config.toml after rm = %q", got)
+	}
+}
+
+func TestHooksInstallAndRm_UsageGuards(t *testing.T) {
+	_, o := eventsRig(t, "claude")
+	badCases := [][]string{
+		{"hooks", "install", "--by", "hexokit"},                                 // --by without --
+		{"hooks", "install", "--", "xk"},                                        // -- without --by
+		{"hooks", "install", "--by", "gig", "--", "xk"},                         // --by gig in legacy mode
+		{"hooks", "install", "--by", "hexokit", "--adopt", "other", "--", "xk"}, // --adopt in legacy mode
+		{"hooks", "install", "--adopt", "gig"},                                  // --adopt gig
+		{"hooks", "install", "--adopt", "../bad"},                               // invalid adopt tool
+		{"hooks", "install", "--adopt", ""},                                     // empty adopt tool
+		{"hooks", "install", "stray-arg"},                                       // positional arg without --
+		{"hooks", "rm", "--by", ""},                                             // explicit empty --by
+	}
+	for _, args := range badCases {
+		r := runEnv(t, o, args...)
+		if r.exit != 2 {
+			t.Errorf("%v exit = %d, want 2 (stderr=%q)", args, r.exit, r.stderr)
+		}
+	}
+
+	// Legacy direct mode via `gig events install --by ...` keeps working.
+	leg := runEnv(t, o, "events", "install", "--by", "custom", "--cli", "claude", "--", "my-hook", "{moment}")
+	if leg.exit != 0 {
+		t.Fatalf("legacy install exit = %d: %s", leg.exit, leg.stderr)
+	}
+}
