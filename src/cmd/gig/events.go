@@ -15,13 +15,14 @@ import (
 	"github.com/sahil87/gig/internal/toolkit"
 )
 
-func eventsCmd() *cobra.Command {
+func hooksCmd() *cobra.Command {
 	var unused bool
 	cmd := &cobra.Command{
-		Use:   "events",
-		Short: "Install and inspect agent CLI lifecycle-event hooks",
-		Long: `Install, remove and inspect the lifecycle-event hooks a tool registers in an
-agent CLI's own configuration.
+		Use:     "hooks",
+		Aliases: []string{"events"},
+		Short:   "Install and inspect agent CLI lifecycle hooks",
+		Long: `Install, remove and inspect the lifecycle hooks a tool registers in an agent
+CLI's own configuration (also reachable via the legacy alias "gig events").
 
 A moment is a point in an agent's turn a CLI can run a command at: session_start,
 turn_start, tool_start, tool_end, waiting, idle, session_end, compact,
@@ -31,16 +32,17 @@ exits 0: the CLI's hook payload reaches the command on stdin unchanged, its
 output is discarded, and it can never inject context, answer a permission or
 block a tool.
 
-gig events install and gig mcp install are the only gig commands that write into another
-tool's configuration. Every entry they write is marked with the installing tool's
-name, leaves other tools' and the person's entries untouched, and is removed by
-gig events rm or gig mcp rm. An events path may not contain a ".." component.
+gig hooks install and gig mcp install are the only gig commands that write into
+another tool's configuration. Every entry they write is marked with the
+installing tool's name, leaves other tools' and the person's entries untouched,
+and is removed by gig hooks rm or gig mcp rm. An events path may not contain a
+".." component.
 
 Exit codes: 0 success, 1 operational failure, 2 usage error.`,
-		Example: `  gig events ls
-  gig events status
-  gig events install --by hexokit -- xk agent hook --agent {cli} {moment}
-  gig events rm --by hexokit`,
+		Example: `  gig hooks ls
+  gig hooks status
+  gig hooks install --by hexokit -- xk agent hook --agent {cli} {moment}
+  gig hooks rm --by hexokit`,
 		Args: usageArgs(cobra.NoArgs),
 		RunE: func(cmd *cobra.Command, args []string) error { return cmd.Help() },
 	}
@@ -61,8 +63,8 @@ With a CLI name, list that CLI whether or not it is installed; a CLI with no
 events is a row whose installer is null. An unknown name is exit 1.
 
 Exit codes: 0 success, 1 unknown CLI or no $HOME, 2 usage error.`,
-		Example: `  gig events ls
-  gig events ls claude --json`,
+		Example: `  gig hooks ls
+  gig hooks ls claude --json`,
 		Args:              usageArgs(cobra.MaximumNArgs(1)),
 		ValidArgsFunction: firstArgCompletion(completeCLIs),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -113,8 +115,8 @@ dangling. The command exits 1 when an installed CLI has a stale or dangling row.
 Reading is fail-open: an unreadable config is a row naming the problem.
 
 Exit codes: 0 all current, 1 stale or dangling on an installed CLI, 2 usage error.`,
-		Example: `  gig events status
-  gig events status --json`,
+		Example: `  gig hooks status
+  gig hooks status --json`,
 		Args:              usageArgs(cobra.NoArgs),
 		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -189,8 +191,8 @@ proceed.
 
 Exit codes: 0 success, 1 a target was refused or a named CLI is unknown or has
 no events, 2 usage error.`,
-		Example: `  gig events install --by hexokit -- xk agent hook --agent {cli} {moment}
-  gig events install --by hexokit --dry-run --cli claude -- my-hook {moment}`,
+		Example: `  gig hooks install --by hexokit -- xk agent hook --agent {cli} {moment}
+  gig hooks install --by hexokit --dry-run --cli claude -- my-hook {moment}`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if cmd.ArgsLenAtDash() < 0 {
 				return envelope.Usage("a command is required after --")
@@ -264,8 +266,8 @@ A whole file gig owns is deleted and its now-empty parent pruned; a file at
 gig's name that is not owned is left untouched.
 
 Exit codes: 0 success, 1 a target was refused, 2 usage error.`,
-		Example: `  gig events rm --by hexokit
-  gig events rm --by hexokit --cli claude --dry-run`,
+		Example: `  gig hooks rm --by hexokit
+  gig hooks rm --by hexokit --cli claude --dry-run`,
 		Args:              usageArgs(cobra.NoArgs),
 		ValidArgsFunction: cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
