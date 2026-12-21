@@ -9,7 +9,7 @@ progress:
     apply: done
     review: done
     hydrate: done
-    ship: active
+    ship: done
     review-pr: pending
 plan:
     generated: true
@@ -33,14 +33,15 @@ stage_metrics:
     apply: {started_at: "2026-12-21T02:10:47Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T02:25:42Z", first_started_at: "2026-12-21T02:10:47Z", active_s: 895}
     review: {started_at: "2026-12-21T02:25:42Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T02:32:53Z", first_started_at: "2026-12-21T02:25:42Z", active_s: 431}
     hydrate: {started_at: "2026-12-21T02:32:53Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T02:35:42Z", first_started_at: "2026-12-21T02:32:53Z", active_s: 169}
-    ship: {started_at: "2026-12-21T02:35:42Z", driver: fab-fff, iterations: 1, first_started_at: "2026-12-21T02:35:42Z"}
-prs: []
+    ship: {started_at: "2026-12-21T02:35:42Z", driver: fab-fff, iterations: 1, completed_at: "2026-12-21T02:36:35Z", first_started_at: "2026-12-21T02:35:42Z", active_s: 53}
+prs:
+    - https://github.com/shllai/gig/pull/78
 change_type_source: explicit
 base_branch: main
 true_impact:
-    added: 1010
-    deleted: 214
-    net: 796
+    added: 1106
+    deleted: 280
+    net: 826
     excluding:
         added: 581
         deleted: 201
@@ -49,9 +50,9 @@ true_impact:
         added: 359
         deleted: 51
         net: 308
-    computed_at: "2026-12-21T02:35:42Z"
-    computed_at_stage: hydrate
+    computed_at: "2026-12-21T02:36:35Z"
+    computed_at_stage: ship
 summary: Add gig context (context.d/ + legacy hooks.d/ fallback) and gig hooks with hidden hook/events aliases, doctor updates, and Constitution XI 1.10.1
 # base_branch: written by /git-branch or /fab-new when the change's branch is created (no placeholder here).
 # true_impact: lazily created on first stage-finish that computes it (no placeholder here).
-last_updated: 2026-12-21T02:35:42Z
+last_updated: 2026-12-21T02:36:35Z
