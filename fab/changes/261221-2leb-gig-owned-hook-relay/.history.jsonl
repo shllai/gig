@@ -1,0 +1,19 @@
+{"action":"enter","driver":"fab-new","event":"stage-transition","stage":"intake","ts":"2026-12-21T02:54:08Z"}
+{"args":"Execute step R2 of 26-12-20-gig-hooks-relay.md: gig-owned hook relay (default gig hooks install with --adopt, gig hooks subscribe/unsubscribe in subscribers.d/, stateless normalized gig hooks emit with process PID walk, status and doctor rows)","cmd":"fab-new","event":"command","ts":"2026-12-21T02:54:08Z"}
+{"delta":"+5.0","event":"confidence","score":5,"trigger":"calc-score","ts":"2026-12-21T02:55:45Z"}
+{"delta":"-0.3","event":"confidence","score":4.7,"trigger":"calc-score","ts":"2026-12-21T02:55:57Z"}
+{"action":"exit","duration_s":122,"event":"stage-transition","stage":"intake","state":"ready","ts":"2026-12-21T02:56:10Z"}
+{"cmd":"fab-fff","event":"command","ts":"2026-12-21T03:01:20Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"apply","ts":"2026-12-21T03:01:31Z"}
+{"action":"start","cli":"pi","effort":"high","event":"dispatch","kind":"fresh","model":"google-vertex/gemini-4-hydrogen","run":"3deaa031","rung":"pane","stage":"apply","ts":"2026-12-21T03:03:41Z"}
+{"action":"done","event":"task","task":"T001","ts":"2026-12-21T03:09:47Z"}
+{"action":"done","event":"task","task":"T002","ts":"2026-12-21T03:12:06Z"}
+{"action":"done","event":"task","task":"T003","ts":"2026-12-21T03:12:50Z"}
+{"action":"done","event":"task","task":"T004","ts":"2026-12-21T03:14:34Z"}
+{"action":"done","event":"task","task":"T005","ts":"2026-12-21T03:15:55Z"}
+{"action":"done","event":"task","task":"T006","ts":"2026-12-21T03:17:08Z"}
+{"action":"done","event":"task","task":"T007","ts":"2026-12-21T03:17:37Z"}
+{"action":"done","event":"task","task":"T008","ts":"2026-12-21T03:20:45Z"}
+{"action":"end","cli":"pi","duration_s":1024,"effort":"high","event":"dispatch","kind":"fresh","model":"google-vertex/gemini-4-hydrogen","run":"3deaa031","rung":"pane","stage":"apply","state":"done","ts":"2026-12-21T03:20:45Z"}
+{"action":"exit","driver":"fab-fff","duration_s":1192,"event":"stage-transition","stage":"apply","state":"done","ts":"2026-12-21T03:21:23Z"}
+{"action":"enter","driver":"fab-fff","event":"stage-transition","stage":"review","ts":"2026-12-21T03:21:23Z"}
