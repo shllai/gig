@@ -114,10 +114,11 @@ func (s *StreamLaunch) runACP(ctx context.Context, stdin io.Reader, stdout, stde
 }
 
 func (s *StreamLaunch) runACPSession(turnCtx context.Context, client *acp.Client, sw *acp.StreamWriter, gotSig *atomic.Int32, clientVersion, promptText string) (int, error) {
-	if _, err := client.Initialize(turnCtx, clientVersion); err != nil {
+	init, err := client.Initialize(turnCtx, clientVersion)
+	if err != nil {
 		return finishACPFailure(sw, client, gotSig, err)
 	}
-	sess, err := client.NewSession(turnCtx, s.cwd)
+	sess, err := client.NewAuthenticatedSession(turnCtx, s.cwd, init.AuthMethods, s.decision.ACPAuth, s.env)
 	if err != nil {
 		return finishACPFailure(sw, client, gotSig, err)
 	}

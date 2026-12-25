@@ -57,6 +57,7 @@ func TestHelperACPServer(t *testing.T) {
 		_, _ = os.Stdout.Write(append(b, '\n'))
 	}
 
+	signedIn := false
 	for {
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 {
@@ -78,10 +79,23 @@ func TestHelperACPServer(t *testing.T) {
 							"result": map[string]any{
 								"protocolVersion": 1,
 								"agentInfo":       map[string]any{"name": "fake-acp", "version": "1.2.3"},
+								"authMethods":     []map[string]any{{"id": "browser"}, {"id": "api-key"}},
 							},
 						})
 
+					case "authenticate":
+						signedIn = true
+						writeFrame(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{}})
+
 					case "session/new":
+						if scenario == "auth-required" {
+							if signedIn {
+								writeFrame(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"sessionId": "ses_auth"}})
+							} else {
+								writeFrame(map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": map[string]any{"code": -32000, "message": "Authentication required"}})
+							}
+							continue
+						}
 						switch scenario {
 						case "large-and-interleaved":
 							var opts []map[string]any
@@ -721,5 +735,42 @@ func TestClient_FastExitDeliversFinalResponse(t *testing.T) {
 		if res.StopReason != "end_turn" {
 			t.Fatalf("iter %d StopReason = %q, want end_turn", i, res.StopReason)
 		}
+	}
+}
+
+func TestClient_NewAuthenticatedSession(t *testing.T) {
+	auth := map[string]string{"FAKE_API_KEY": "api-key"}
+	for name, tc := range map[string]struct {
+		env     []string
+		wantErr string
+	}{
+		"key set":   {env: []string{"FAKE_API_KEY=k"}},
+		"key empty": {env: []string{"FAKE_API_KEY="}, wantErr: "Authentication required"},
+		"key unset": {wantErr: "Authentication required"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path, argv, env := helperCmd(t, "auth-required", tc.env...)
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			client, err := Start(ctx, path, argv, env, t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = client.Close() }()
+			res, err := client.Initialize(ctx, "test")
+			if err != nil {
+				t.Fatal(err)
+			}
+			sess, err := client.NewAuthenticatedSession(ctx, "/", res.AuthMethods, auth, tc.env)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || sess.SessionID != "ses_auth" {
+				t.Fatalf("session = %+v, err = %v", sess, err)
+			}
+		})
 	}
 }

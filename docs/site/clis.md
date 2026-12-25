@@ -165,10 +165,14 @@ marked MCP entries.
 
 ## ACP and streaming
 
-Each definition may declare `acp: { argv, adapter?, env? }` describing how to
+Each definition may declare `acp: { argv, adapter?, env?, auth? }` describing how to
 start an ACP v1 stdio JSON-RPC server (`can.acp` is derived from `acp.argv`,
 and `gig who [role] --json` includes `command.acp` when `can.acp` is true).
 `acp.env` follows the same `$NAME` reference and boolean toggle rules as `env`.
+`acp.auth` maps an API-key variable to an ACP auth method id (`codex`:
+`OPENAI_API_KEY` to `api-key`; `agy`: `GEMINI_API_KEY` to `gemini-api-key`). When
+`session/new` answers that authentication is required, `gig run --stream` signs in
+with it once and retries; the CLI may save that login.
 `discover: { reader: acp }` uses this stateless stdio client (with a 10 s
 timeout) to discover models for `copilot` and `opencode` into the 24 h cache,
 still strictly off the resolve path.

@@ -113,3 +113,4 @@ mcp:
   key: "mcpServers"
 acp:
   argv: ["agy", "acp"]
+  auth: { GEMINI_API_KEY: gemini-api-key }
