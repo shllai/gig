@@ -71,8 +71,10 @@ events:
   note: "Copilot CLI loads hooks at start: restart running sessions to pick them up."
 auth:
   check:
-    files: ["${COPILOT_HOME:-~/.copilot}/config.json"]
     env: ["COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"]
+    # copilot writes config.json on first launch, signed in or not, and keeps
+    # its token in the system credential store.
+    inconclusive: true
   login: ["copilot", "login"]
 install:
   methods:

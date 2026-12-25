@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -116,18 +118,18 @@ func (s *StreamLaunch) runACP(ctx context.Context, stdin io.Reader, stdout, stde
 func (s *StreamLaunch) runACPSession(turnCtx context.Context, client *acp.Client, sw *acp.StreamWriter, gotSig *atomic.Int32, clientVersion, promptText string) (int, error) {
 	init, err := client.Initialize(turnCtx, clientVersion)
 	if err != nil {
-		return finishACPFailure(sw, client, gotSig, err)
+		return finishACPFailure(sw, client, gotSig, s.explainAuth(err))
 	}
 	sess, err := client.NewAuthenticatedSession(turnCtx, s.cwd, init.AuthMethods, s.decision.ACPAuth, s.env)
 	if err != nil {
-		return finishACPFailure(sw, client, gotSig, err)
+		return finishACPFailure(sw, client, gotSig, s.explainAuth(err))
 	}
 	if err := client.ConfigureSession(turnCtx, sess, acp.ConfigureOptions{
 		Model:    s.decision.Model,
 		Effort:   s.decision.Effort,
 		Approval: s.decision.Approval,
 	}); err != nil {
-		return finishACPFailure(sw, client, gotSig, err)
+		return finishACPFailure(sw, client, gotSig, s.explainAuth(err))
 	}
 
 	_ = sw.Emit(acp.StreamEvent{
@@ -144,7 +146,7 @@ func (s *StreamLaunch) runACPSession(turnCtx context.Context, client *acp.Client
 		_ = sw.Emit(ev)
 	})
 	if err != nil {
-		return finishACPFailure(sw, client, gotSig, err)
+		return finishACPFailure(sw, client, gotSig, s.explainAuth(err))
 	}
 	_ = client.Close()
 
@@ -155,6 +157,25 @@ func (s *StreamLaunch) runACPSession(turnCtx context.Context, client *acp.Client
 	zero := 0
 	_ = sw.Emit(acp.StreamEvent{Type: acp.EventDone, ExitCode: &zero, StopReason: stopReason})
 	return 0, nil
+}
+
+// explainAuth names what signs the CLI in when the agent refused err for
+// missing authentication.
+func (s *StreamLaunch) explainAuth(err error) error {
+	if !acp.IsAuthRequired(err) {
+		return err
+	}
+	var fixes []string
+	if len(s.decision.Login) > 0 {
+		fixes = append(fixes, "run `"+strings.Join(s.decision.Login, " ")+"`")
+	}
+	if keys := slices.Sorted(maps.Keys(s.decision.ACPAuth)); len(keys) > 0 {
+		fixes = append(fixes, "set "+strings.Join(keys, " or ")+" in gig's environment")
+	}
+	if len(fixes) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w; %s is not signed in: %s", err, s.decision.CLI, strings.Join(fixes, " or "))
 }
 
 func forwardSignalsToCancel(ctx context.Context) (context.Context, *atomic.Int32, func()) {

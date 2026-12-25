@@ -170,8 +170,7 @@ func (c *Client) NewSession(ctx context.Context, cwd string) (*SessionResult, er
 // retries once. An agent that is already signed in is never re-authenticated.
 func (c *Client) NewAuthenticatedSession(ctx context.Context, cwd string, methods []AuthMethod, auth map[string]string, env []string) (*SessionResult, error) {
 	sess, err := c.NewSession(ctx, cwd)
-	var rpcErr *RPCError
-	if err == nil || !errors.As(err, &rpcErr) || rpcErr.Code != errAuthRequired {
+	if !IsAuthRequired(err) {
 		return sess, err
 	}
 	id := envAuthMethod(methods, auth, env)
@@ -182,6 +181,12 @@ func (c *Client) NewAuthenticatedSession(ctx context.Context, cwd string, method
 		return nil, aerr
 	}
 	return c.NewSession(ctx, cwd)
+}
+
+// IsAuthRequired reports whether err is the agent's authentication-required reply.
+func IsAuthRequired(err error) bool {
+	var rpcErr *RPCError
+	return errors.As(err, &rpcErr) && rpcErr.Code == errAuthRequired
 }
 
 func envAuthMethod(methods []AuthMethod, auth map[string]string, env []string) string {
@@ -243,10 +248,15 @@ func (c *Client) ConfigureSession(ctx context.Context, sess *SessionResult, opts
 
 func (c *Client) configureModel(ctx context.Context, sess *SessionResult, model string) error {
 	if opt := findModelOption(sess.ConfigOptions); opt != nil {
-		if opt.CurrentValue != model {
-			return c.SetConfigOption(ctx, sess.SessionID, opt.ID, model)
+		if opt.CurrentValue == model {
+			return nil
 		}
-		return nil
+		err := c.SetConfigOption(ctx, sess.SessionID, opt.ID, model)
+		var rpcErr *RPCError
+		if errors.As(err, &rpcErr) && !opt.offers(model) {
+			return fmt.Errorf("model %q is not one the agent offers for this account: %w", model, err)
+		}
+		return err
 	}
 	if sess.Models != nil && sess.Models.CurrentModelID != model {
 		return c.SetModel(ctx, sess.SessionID, model)
@@ -329,7 +339,7 @@ func (c *Client) Prompt(ctx context.Context, sessionID, text, approvalMode strin
 
 func finishPrompt(msg rpcMessage, emit func(StreamEvent)) (*PromptResult, error) {
 	if msg.Error != nil {
-		return nil, fmt.Errorf("acp session/prompt: rpc error %d: %s", msg.Error.Code, msg.Error.Message)
+		return nil, &RPCError{Method: "session/prompt", Code: msg.Error.Code, Message: msg.Error.Message}
 	}
 	var raw struct {
 		StopReason string         `json:"stopReason"`
@@ -611,6 +621,12 @@ func contextWindowFromMeta(meta map[string]any) int {
 		}
 	}
 	return 0
+}
+
+func (o *ConfigOption) offers(value string) bool {
+	return slices.ContainsFunc(o.Options, func(e ConfigOptionEntry) bool {
+		return e.Value == value || slices.ContainsFunc(e.Options, func(c ConfigOptionChoice) bool { return c.Value == value })
+	})
 }
 
 func findModelOption(opts []ConfigOption) *ConfigOption {

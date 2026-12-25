@@ -53,24 +53,25 @@ func discoverACP(env environment) ([]Row, string, error) {
 		cwd = os.TempDir()
 	}
 
-	discovered, defaultID, err := probeACPModels(ctx, binPath, env.acp.Argv, resolvedEnv, cwd, timeout)
+	discovered, defaultID, err := probeACPModels(ctx, binPath, env.acp.Argv, resolvedEnv, env.acp.Auth, cwd, timeout)
 	if err != nil {
 		return nil, "", err
 	}
 	return toModelRows(discovered), defaultID, nil
 }
 
-func probeACPModels(ctx context.Context, binPath string, argv, resolvedEnv []string, cwd string, timeout time.Duration) ([]acp.DiscoveredModel, string, error) {
+func probeACPModels(ctx context.Context, binPath string, argv, resolvedEnv []string, auth map[string]string, cwd string, timeout time.Duration) ([]acp.DiscoveredModel, string, error) {
 	client, err := acp.Start(ctx, binPath, argv, resolvedEnv, cwd)
 	if err != nil {
 		return nil, "", wrapACPTimeout(ctx, timeout, err)
 	}
 	defer func() { _ = client.Close() }()
 
-	if _, err := client.Initialize(ctx, acpClientVersion); err != nil {
+	init, err := client.Initialize(ctx, acpClientVersion)
+	if err != nil {
 		return nil, "", wrapACPTimeout(ctx, timeout, err)
 	}
-	sess, err := client.NewSession(ctx, cwd)
+	sess, err := client.NewAuthenticatedSession(ctx, cwd, init.AuthMethods, auth, resolvedEnv)
 	if err != nil {
 		return nil, "", wrapACPTimeout(ctx, timeout, err)
 	}

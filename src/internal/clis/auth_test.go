@@ -132,8 +132,8 @@ func TestLoad_ShippedAuth(t *testing.T) {
 		},
 		"copilot": {
 			Check: &AuthCheck{
-				Files: []string{"${COPILOT_HOME:-~/.copilot}/config.json"},
-				Env:   []string{"COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"},
+				Env:          []string{"COPILOT_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"},
+				Inconclusive: true,
 			},
 			Login: []string{"copilot", "login"},
 		},

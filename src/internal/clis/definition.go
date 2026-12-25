@@ -161,6 +161,9 @@ type AuthCheck struct {
 	Files []string `yaml:"files,omitempty" json:"files,omitempty"`
 	Env   []string `yaml:"env,omitempty" json:"env,omitempty"`
 	Argv  []string `yaml:"argv,omitempty" json:"argv,omitempty"`
+	// Inconclusive marks probes that cannot see every login (one kept in the
+	// system credential store), so a miss is unknown, not unauthenticated.
+	Inconclusive bool `yaml:"inconclusive,omitempty" json:"inconclusive,omitempty"`
 }
 
 // Auth describes non-secret authentication readiness checks and login command.

@@ -77,6 +77,7 @@ type Decision struct {
 
 	ACPEnv  map[string]string `json:"-"`
 	ACPAuth map[string]string `json:"-"`
+	Login   []string          `json:"-"`
 	Origin  Origin            `json:"-"`
 }
 
@@ -225,6 +226,9 @@ func Resolve(role string, flags Flags, defs *clis.Set, ps *presets.Set, cwd stri
 			d.ACPEnv = copyEnv(def.ACP.Env)
 		}
 		d.ACPAuth = def.ACP.Auth
+		if def.Auth != nil {
+			d.Login = def.Auth.Login
+		}
 	}
 	out.Sources = sources(flags, ps, sel, hook, presetPick{presetCLI, own}, cliName, entry, def.DefaultApproval())
 	out.Warnings = warnings
