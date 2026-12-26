@@ -75,8 +75,10 @@ type Decision struct {
 	Chat        string            `json:"chat,omitempty"`
 	StartPrompt string            `json:"start_prompt,omitempty"`
 
-	ACPEnv map[string]string `json:"-"`
-	Origin Origin            `json:"-"`
+	ACPEnv  map[string]string `json:"-"`
+	ACPAuth map[string]string `json:"-"`
+	Login   []string          `json:"-"`
+	Origin  Origin            `json:"-"`
 }
 
 // Source is one layer that took part in the decision. Layers are listed in
@@ -222,6 +224,10 @@ func Resolve(role string, flags Flags, defs *clis.Set, ps *presets.Set, cwd stri
 		d.Command.ACP = slices.Clone(def.ACP.Argv)
 		if len(def.ACP.Env) > 0 {
 			d.ACPEnv = copyEnv(def.ACP.Env)
+		}
+		d.ACPAuth = def.ACP.Auth
+		if def.Auth != nil {
+			d.Login = def.Auth.Login
 		}
 	}
 	out.Sources = sources(flags, ps, sel, hook, presetPick{presetCLI, own}, cliName, entry, def.DefaultApproval())

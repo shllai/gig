@@ -264,7 +264,7 @@ Package `src/internal/auth/` evaluates readiness without ever opening or reading
 2. Missing or empty `auth.check` → `unknown` (`installed: true`).
 3. `env`: any `os.Getenv(name) != ""` → `ready` (`method: "env"`).
 4. `files`: any `clis.ExpandSkillDir(entry)` satisfying `os.Stat` regular file with `size > 0` → `ready` (`method: "file"`).
-5. `argv`: direct `exec.CommandContext` with no shell, `3 * time.Second` timeout, `proc.Isolate`, `cmd.WaitDelay = 100 * time.Millisecond`, `Stdout = io.Discard`, `Stderr = io.Discard`; exit 0 (or `exec.ErrWaitDelay` after exit 0) → `ready` (`method: "argv"`), otherwise `unauthenticated`.
+5. `argv`: direct `exec.CommandContext` with no shell, `3 * time.Second` timeout, `proc.Isolate`, `cmd.WaitDelay = 100 * time.Millisecond`, `Stdout = io.Discard`, `Stderr = io.Discard`; exit 0 (or `exec.ErrWaitDelay` after exit 0) → `ready` (`method: "argv"`), otherwise `unauthenticated`, or `unknown` when `auth.check.inconclusive` is true.
 
 Multi-CLI checks execute concurrently while preserving input slice order. `internal/auth` is never invoked on the resolve path (`who`, `start`, `run`) per Constitution III.
 

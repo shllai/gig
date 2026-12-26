@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -23,6 +24,12 @@ type InitializeResult struct {
 	ProtocolVersion   int            `json:"protocolVersion"`
 	AgentInfo         *AgentInfo     `json:"agentInfo,omitempty"`
 	AgentCapabilities map[string]any `json:"agentCapabilities,omitempty"`
+	AuthMethods       []AuthMethod   `json:"authMethods,omitempty"`
+}
+
+// AuthMethod is one sign-in method advertised by initialize.
+type AuthMethod struct {
+	ID string `json:"id"`
 }
 
 // ConfigOptionChoice is one selectable value in a ConfigOption.
@@ -157,6 +164,45 @@ func (c *Client) NewSession(ctx context.Context, cwd string) (*SessionResult, er
 	return &res, nil
 }
 
+// NewAuthenticatedSession opens a session. When the agent answers that
+// authentication is required, it signs in with the first advertised method in
+// auth (environment variable -> method id) whose variable is set in env, then
+// retries once. An agent that is already signed in is never re-authenticated.
+func (c *Client) NewAuthenticatedSession(ctx context.Context, cwd string, methods []AuthMethod, auth map[string]string, env []string) (*SessionResult, error) {
+	sess, err := c.NewSession(ctx, cwd)
+	if !IsAuthRequired(err) {
+		return sess, err
+	}
+	id := envAuthMethod(methods, auth, env)
+	if id == "" {
+		return nil, err
+	}
+	if aerr := c.call(ctx, "authenticate", map[string]any{"methodId": id}, nil, nil); aerr != nil {
+		return nil, aerr
+	}
+	return c.NewSession(ctx, cwd)
+}
+
+// IsAuthRequired reports whether err is the agent's authentication-required reply.
+func IsAuthRequired(err error) bool {
+	var rpcErr *RPCError
+	return errors.As(err, &rpcErr) && rpcErr.Code == errAuthRequired
+}
+
+func envAuthMethod(methods []AuthMethod, auth map[string]string, env []string) string {
+	for _, m := range methods {
+		for name, id := range auth {
+			if id == m.ID && slices.ContainsFunc(env, func(kv string) bool {
+				v, ok := strings.CutPrefix(kv, name+"=")
+				return ok && v != ""
+			}) {
+				return id
+			}
+		}
+	}
+	return ""
+}
+
 // SetConfigOption invokes session/set_config_option.
 func (c *Client) SetConfigOption(ctx context.Context, sessionID, configID, value string) error {
 	return c.call(ctx, "session/set_config_option", map[string]any{
@@ -202,10 +248,15 @@ func (c *Client) ConfigureSession(ctx context.Context, sess *SessionResult, opts
 
 func (c *Client) configureModel(ctx context.Context, sess *SessionResult, model string) error {
 	if opt := findModelOption(sess.ConfigOptions); opt != nil {
-		if opt.CurrentValue != model {
-			return c.SetConfigOption(ctx, sess.SessionID, opt.ID, model)
+		if opt.CurrentValue == model {
+			return nil
 		}
-		return nil
+		err := c.SetConfigOption(ctx, sess.SessionID, opt.ID, model)
+		var rpcErr *RPCError
+		if errors.As(err, &rpcErr) && !opt.offers(model) {
+			return fmt.Errorf("model %q is not one the agent offers for this account: %w", model, err)
+		}
+		return err
 	}
 	if sess.Models != nil && sess.Models.CurrentModelID != model {
 		return c.SetModel(ctx, sess.SessionID, model)
@@ -288,7 +339,7 @@ func (c *Client) Prompt(ctx context.Context, sessionID, text, approvalMode strin
 
 func finishPrompt(msg rpcMessage, emit func(StreamEvent)) (*PromptResult, error) {
 	if msg.Error != nil {
-		return nil, fmt.Errorf("acp session/prompt: rpc error %d: %s", msg.Error.Code, msg.Error.Message)
+		return nil, &RPCError{Method: "session/prompt", Code: msg.Error.Code, Message: msg.Error.Message}
 	}
 	var raw struct {
 		StopReason string         `json:"stopReason"`
@@ -570,6 +621,12 @@ func contextWindowFromMeta(meta map[string]any) int {
 		}
 	}
 	return 0
+}
+
+func (o *ConfigOption) offers(value string) bool {
+	return slices.ContainsFunc(o.Options, func(e ConfigOptionEntry) bool {
+		return e.Value == value || slices.ContainsFunc(e.Options, func(c ConfigOptionChoice) bool { return c.Value == value })
+	})
 }
 
 func findModelOption(opts []ConfigOption) *ConfigOption {

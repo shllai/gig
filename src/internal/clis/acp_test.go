@@ -232,9 +232,9 @@ func TestLoad_ShippedACPFacts(t *testing.T) {
 		t.Fatalf("warnings = %v", s.Warnings)
 	}
 	want := map[string]ACP{
-		"agy":      {Argv: []string{"agy", "acp"}},
+		"agy":      {Argv: []string{"agy", "acp"}, Auth: map[string]string{"GEMINI_API_KEY": "gemini-api-key"}},
 		"claude":   {Argv: []string{"claude-agent-acp"}, Adapter: true},
-		"codex":    {Argv: []string{"codex-acp"}, Adapter: true},
+		"codex":    {Argv: []string{"codex-acp"}, Adapter: true, Auth: map[string]string{"OPENAI_API_KEY": "api-key"}},
 		"copilot":  {Argv: []string{"copilot", "--acp"}},
 		"kimi":     {Argv: []string{"kimi", "acp"}},
 		"opencode": {Argv: []string{"opencode", "acp"}},

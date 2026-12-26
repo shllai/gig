@@ -149,3 +149,33 @@ func TestDiscoverACP_ReaperAndContextCancelTeardown(t *testing.T) {
 		t.Errorf("expected discovery error on cancel, got %+v", a)
 	}
 }
+
+func TestDiscoverACP_SignsInWithMappedKey(t *testing.T) {
+	lookupEnv(t)
+	bin := script(t, `
+signed=
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in
+    *'"method":"initialize"'*)
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"authMethods":[{"id":"api-key"}]}}\n' "$id" ;;
+    *'"method":"authenticate"'*)
+      signed=1; printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$id" ;;
+    *'"method":"session/new"'*)
+      if [ -n "$signed" ]; then
+        printf '{"jsonrpc":"2.0","id":%s,"result":{"sessionId":"s1","configOptions":[{"id":"model","category":"model","options":[{"value":"m-one"}]}]}}\n' "$id"
+      else
+        printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32000,"message":"Authentication required"}}\n' "$id"
+      fi ;;
+  esac
+done
+`)
+	t.Setenv("FAKE_API_KEY", "k")
+	def := acpDef("my-acp-cli", bin, nil, nil)
+	def.ACP.Auth = map[string]string{"FAKE_API_KEY": "api-key"}
+
+	a := Lookup([]*clis.Definition{def}, Options{})[0]
+	if got := ids(a.Models); !a.Answered || !reflect.DeepEqual(got, []string{"m-one"}) {
+		t.Fatalf("answer = %+v", a)
+	}
+}

@@ -28,11 +28,23 @@ const (
 	waitDelay         = 100 * time.Millisecond
 	closeGrace        = 100 * time.Millisecond
 	errMethodNotFound = -32601
+	errAuthRequired   = -32000
 )
 
 type rpcError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
+}
+
+// RPCError is a JSON-RPC error answered by the agent.
+type RPCError struct {
+	Method  string
+	Code    int
+	Message string
+}
+
+func (e *RPCError) Error() string {
+	return fmt.Sprintf("acp %s: rpc error %d: %s", e.Method, e.Code, e.Message)
 }
 
 type rpcMessage struct {
@@ -329,7 +341,7 @@ func (c *Client) call(ctx context.Context, method string, params, out any, onNot
 			msg := frame.msg
 			if matchesID(msg.ID, id) {
 				if msg.Error != nil {
-					return fmt.Errorf("acp %s: rpc error %d: %s", method, msg.Error.Code, msg.Error.Message)
+					return &RPCError{Method: method, Code: msg.Error.Code, Message: msg.Error.Message}
 				}
 				if out != nil && len(msg.Result) > 0 {
 					if err := json.Unmarshal(msg.Result, out); err != nil {

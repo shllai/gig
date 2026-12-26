@@ -99,6 +99,9 @@ func CheckOne(ctx context.Context, def *clis.Definition, installed func(*clis.De
 		return res
 	}
 	res.Status = StatusUnauthenticated
+	if chk.Inconclusive {
+		res.Status = StatusUnknown
+	}
 	return res
 }
 

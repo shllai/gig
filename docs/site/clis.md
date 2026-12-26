@@ -102,14 +102,16 @@ non-empty env var (`env`), regular non-empty file via `os.Stat` (`file`), then
 exit-code-only command probe (`argv`, 3 s timeout, output discarded) — without
 ever reading credential files or echoing secrets (Constitution VII). `gig doctor`
 also emits a non-fatal `auth:<cli>` row for each installed CLI used by the
-active roster.
+active roster. A definition whose probes cannot see every login sets
+`auth.check.inconclusive: true`; a miss is then `unknown`, not `unauthenticated`
+(`copilot`, which keeps its token in the system credential store).
 
 | CLI | Display name (`meta.icon`) | Home (`env` / `default`) | Instructions (user / project) | Commands (user / project) | Auth check (`env` / `files` / `argv`) & `login` |
 |---|---|---|---|---|---|
 | `agy` | Antigravity CLI (`agy`) | `—` / `~/.gemini/config` | `~/.gemini/GEMINI.md` / `GEMINI.md`, `AGENTS.md`, `CLAUDE.md` | `~/.gemini/config/workflows`, `~/.gemini/config/global_workflows` / `.agents/workflows` | env (`GOOGLE_APPLICATION_CREDENTIALS`, `GEMINI_API_KEY`), argv (`agy login --status`) · `agy login` |
 | `claude` | Claude Code (`claude`) | `CLAUDE_CONFIG_DIR` / `~/.claude` | `${CLAUDE_CONFIG_DIR:-~/.claude}/CLAUDE.md` / `CLAUDE.md`, `CLAUDE.local.md` | `${CLAUDE_CONFIG_DIR:-~/.claude}/commands` / `.claude/commands` | env (`ANTHROPIC_API_KEY`), file (`${CLAUDE_CONFIG_DIR:-~/.claude}/.credentials.json`), argv (`claude auth status`) · `claude auth login` |
 | `codex` | OpenAI Codex CLI (`codex`) | `CODEX_HOME` / `~/.codex` | `${CODEX_HOME:-~/.codex}/AGENTS.md`, `AGENTS.override.md` / `AGENTS.md`, `AGENTS.override.md` | `${CODEX_HOME:-~/.codex}/prompts` / `—` | env (`OPENAI_API_KEY`), file (`${CODEX_HOME:-~/.codex}/auth.json`), argv (`codex login status`) · `codex login` |
-| `copilot` | GitHub Copilot CLI (`copilot`) | `COPILOT_HOME` / `~/.copilot` | `${COPILOT_HOME:-~/.copilot}/copilot-instructions.md` / `.github/copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `GEMINI.md` | `—` | env (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`), file (`${COPILOT_HOME:-~/.copilot}/config.json`) · `copilot login` |
+| `copilot` | GitHub Copilot CLI (`copilot`) | `COPILOT_HOME` / `~/.copilot` | `${COPILOT_HOME:-~/.copilot}/copilot-instructions.md` / `.github/copilot-instructions.md`, `AGENTS.md`, `CLAUDE.md`, `.claude/CLAUDE.md`, `GEMINI.md` | `—` | env (`COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, `GITHUB_TOKEN`) · `copilot login` |
 | `kimi` | Kimi Code CLI (`kimi`) | `KIMI_CODE_HOME` / `~/.kimi-code` | `${KIMI_CODE_HOME:-~/.kimi-code}/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | `—` / `.claude/commands` | env (`KIMI_API_KEY`, `MOONSHOT_API_KEY`), file (`credentials.json`, `config.toml`) · `kimi login` |
 | `opencode` | OpenCode (`opencode`) | `OPENCODE_CONFIG_DIR` / `~/.config/opencode` | `${XDG_CONFIG_HOME:-~/.config}/opencode/AGENTS.md` / `AGENTS.md`, `CLAUDE.md` | `${XDG_CONFIG_HOME:-~/.config}/opencode/commands` / `.opencode/commands` | env (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`), file (`auth.json`, `openrouter.key`), argv (`opencode auth list`) · `opencode auth login` |
 | `pi` | pi (`pi`) | `PI_CODING_AGENT_DIR` / `~/.pi/agent` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/AGENTS.md`, `CLAUDE.md` / `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md` | `${PI_CODING_AGENT_DIR:-~/.pi/agent}/prompts` / `.pi/prompts` | env (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS`, `OPENROUTER_API_KEY`), file (`${PI_CODING_AGENT_DIR:-~/.pi/agent}/auth.json`) · `pi auth login` |
@@ -165,10 +167,15 @@ marked MCP entries.
 
 ## ACP and streaming
 
-Each definition may declare `acp: { argv, adapter?, env? }` describing how to
+Each definition may declare `acp: { argv, adapter?, env?, auth? }` describing how to
 start an ACP v1 stdio JSON-RPC server (`can.acp` is derived from `acp.argv`,
 and `gig who [role] --json` includes `command.acp` when `can.acp` is true).
 `acp.env` follows the same `$NAME` reference and boolean toggle rules as `env`.
+`acp.auth` maps an API-key variable to an ACP auth method id (`codex`:
+`OPENAI_API_KEY` to `api-key`; `agy`: `GEMINI_API_KEY` to `gemini-api-key`). When
+`session/new` answers that authentication is required, `gig run --stream` signs in
+with it once and retries; the CLI may save that login. Otherwise the stream error
+names the CLI's login command and key variable.
 `discover: { reader: acp }` uses this stateless stdio client (with a 10 s
 timeout) to discover models for `copilot` and `opencode` into the 24 h cache,
 still strictly off the resolve path.

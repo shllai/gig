@@ -198,3 +198,18 @@ func TestStreamCLI_SpawnFailureEmitsNoOrphanStart(t *testing.T) {
 		t.Errorf("spawn failure emitted orphan stdout: %q", stdout.String())
 	}
 }
+
+func TestExplainAuth(t *testing.T) {
+	s := &StreamLaunch{decision: resolve.Decision{
+		CLI: "agy", Login: []string{"agy", "login"}, ACPAuth: map[string]string{"GEMINI_API_KEY": "gemini-api-key"},
+	}}
+	got := s.explainAuth(&acp.RPCError{Method: "session/new", Code: -32000, Message: "Authentication required"}).Error()
+	want := "acp session/new: rpc error -32000: Authentication required; agy is not signed in: run `agy login` or set GEMINI_API_KEY in gig's environment"
+	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	other := &acp.RPCError{Method: "session/new", Code: -32603, Message: "Internal error"}
+	if got := s.explainAuth(other); got != error(other) {
+		t.Errorf("unrelated error changed to %v", got)
+	}
+}

@@ -209,3 +209,16 @@ func TestCheckAll_ConcurrentPreservesOrder(t *testing.T) {
 		t.Errorf("CheckAll took %v, expected concurrent execution (~1s)", elapsed)
 	}
 }
+
+func TestCheckOne_InconclusiveMissIsUnknown(t *testing.T) {
+	t.Setenv("FAKE_AUTH_KEY", "")
+	def := &clis.Definition{Name: "x", Auth: &clis.Auth{Check: &clis.AuthCheck{Env: []string{"FAKE_AUTH_KEY"}, Inconclusive: true}}}
+	installed := func(*clis.Definition) bool { return true }
+	if got := CheckOne(context.Background(), def, installed).Status; got != StatusUnknown {
+		t.Errorf("miss = %q, want %q", got, StatusUnknown)
+	}
+	t.Setenv("FAKE_AUTH_KEY", "k")
+	if got := CheckOne(context.Background(), def, installed).Status; got != StatusReady {
+		t.Errorf("hit = %q, want %q", got, StatusReady)
+	}
+}
